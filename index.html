@@ -70,6 +70,7 @@ html[dir=ltr] .flip{transform:scaleX(-1)}
 .lsw button[lang=ar]{font-family:"IBM Plex Sans Arabic",sans-serif}
 .lsw button.on{background:#fff;color:var(--deep)}
 .lsw.lt{background:#E8ECEA}.lsw.lt button{color:var(--mute)}.lsw.lt button.on{color:var(--ink);box-shadow:var(--sh)}
+.opt{display:block;border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:8px;cursor:pointer;background:#fff}.opt.on{border-color:var(--pri);background:#F1FAF6}.opt input{display:none}.opt b{display:block;font-size:14px}.opt span{font-size:12.5px;color:var(--mute)}
 .lang-top{position:absolute;top:calc(16px + env(safe-area-inset-top));inset-inline-end:16px}
 .ov{position:fixed;inset:0;background:rgba(10,20,25,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center;animation:fi .18s}
 .sheet{background:var(--bg);width:100%;max-width:560px;max-height:94vh;overflow:auto;border-radius:24px 24px 0 0;padding:8px 16px calc(20px + env(safe-area-inset-bottom));animation:su .25s cubic-bezier(.2,.9,.3,1)}
@@ -207,8 +208,23 @@ function seedDemo(){
   D.payments.push({id:uid(),supplier_id:'s0',amount:30000,date:T,method:'cash',receiver_name:RCV[0],created_by:cas,created_at:T+'T08:40:00Z',void:false,wa_sent_at:T+'T08:41:00Z',signature:demoSig()});
   D.acks.push({id:uid(),supplier_id:'s5',status:'dispute',balance:0,note:dm('حسب دفترنا بقي لنا 40 000 دج زيادة — فاتورة 15 أكتوبر'),seen:false,created_at:addDays(T,-1)+'T19:20:00Z'});
   D.acks.push({id:uid(),supplier_id:'s1',status:'ok',balance:0,note:null,seen:true,created_at:addDays(T,-3)+'T12:00:00Z'});
+  // phase 2: collection settings, supplier modes (drinks = priority, dairy = appointment), three collectors
+  D.settings=demoSettings();
+  Object.assign(D.suppliers.find(s=>s.id==='s1'),{collection_mode:'priority',priority_rank:1});
+  D.suppliers.find(s=>s.id==='s0').collection_mode='appointment';
+  Object.assign(D,demoCollectors(dm));
   return D;
 }
+const demoDm=()=>(m=>s=>m[s]||s)(I18N.demoMap('ar',I18N.lang));
+function demoSettings(){return {shop_id:'demo-shop',days:[0,2,4],queue_mode:'manual',queue_open_time:'07:00',payout_start_time:'09:00',daily_queue_limit:10,carry_over:'priority_next_day',slot_minutes:15,
+  appointment_windows:[{day:2,from:'10:00',to:'12:00'}],max_appointments_per_day:8,notify_before:2,gps_check:false,gps_lat:null,gps_lng:null}}
+// Samir (demo collector account in collector.html) collects for the dairy and the sweets
+function demoCollectors(dm){return {
+  collectors:[{id:'c1',user_id:'demo-collector',name:dm('سمير'),phone:'0661 98 76 54',company:dm('ملبنة الهضاب')},{id:'c2',user_id:'demo-col-2',name:dm('ياسين'),phone:'0770 55 44 33',company:dm('مشروبات الأطلس')},
+              {id:'c3',user_id:'demo-col-3',name:dm('عبد القادر'),phone:'0550 66 77 88',company:dm('مطاحن السهول')}],
+  links:[{id:'l1',shop_id:'demo-shop',collector_id:'c1',supplier_id:'s0',status:'active'},{id:'l2',shop_id:'demo-shop',collector_id:'c1',supplier_id:'s4',status:'active'},
+         {id:'l3',shop_id:'demo-shop',collector_id:'c2',supplier_id:'s1',status:'active'},{id:'l4',shop_id:'demo-shop',collector_id:'c3',supplier_id:'s2',status:'active'}],
+  invites:[]}}
 // demo: the owner already uses this device + one phone, the cashier one phone
 function demoDevices(){const T=today();return [{user_id:'demo-owner',device_id:DEVICE_ID,label:deviceLabel(),last_seen:new Date().toISOString()},{user_id:'demo-owner',device_id:'demo-dev-2',label:'Android · Chrome',last_seen:addDays(T,-2)+'T18:00:00Z'},{user_id:'demo-cashier',device_id:'demo-dev-3',label:'Android · Chrome',last_seen:T+'T08:40:00Z'}]}
 // demo version of the database rule: max 2 devices per account
@@ -225,6 +241,7 @@ function translateDemo(from,to){
   S.invoices.forEach(x=>{x.note=tx(x.note);x.void_reason=tx(x.void_reason)});
   S.payments.forEach(x=>{x.receiver_name=tx(x.receiver_name);x.note=tx(x.note);x.void_reason=tx(x.void_reason)});
   S.acks.forEach(x=>x.note=tx(x.note));
+  (S.collectors||[]).forEach(x=>{x.name=tx(x.name);x.company=tx(x.company)});
   S.lang=to;B.save()}
 
 // ======================= طبقة البيانات =======================
@@ -234,6 +251,7 @@ const B={
       if((S.lang||'ar')!==I18N.lang)translateDemo(S.lang||'ar',I18N.lang);   // demo saved in the other language
       if(!S.shop.status)Object.assign(S.shop,{status:'active',plan:'monthly',subscription_until:addDays(today(),30)});   // demo saved before phase 1
       if(!D.devices)S.devices=demoDevices();
+      if(!D.settings)Object.assign(S,{settings:demoSettings()},demoCollectors(demoDm()));   // demo saved before phase 2
       demoRegisterDevice();B.save();
       return}
     const {data:m}=await sb.from('members').select('*');S.members=m||[];S.me=S.members.find(x=>x.user_id===me_id)||null;
@@ -241,8 +259,22 @@ const B={
     const {data:sh}=await sb.from('shops').select('*').single();S.shop=sh;
     const all=async tb=>{let o=[],f=0;for(;;){const {data,error}=await sb.from(tb).select('*').order('created_at').range(f,f+999);if(error)throw error;o.push(...data);if(data.length<1000)break;f+=1000}return o};
     [S.suppliers,S.invoices,S.payments,S.acks]=await Promise.all(['suppliers','invoices','payments','acks'].map(all));
+    // phase 2 (3_collectors.sql): settings + collectors linked to this shop — missing tables must not break the app
+    const [cs,cl]=await Promise.all([sb.from('collection_settings').select('*').maybeSingle(),sb.from('collector_links').select('*,collectors(id,name,phone,company)')]);
+    S.settings=cs.error?null:cs.data;
+    S.links=cl.error?[]:(cl.data||[]).map(({collectors,...l})=>l);
+    S.collectors=cl.error?[]:[...new Map((cl.data||[]).filter(l=>l.collectors).map(l=>[l.collectors.id,l.collectors])).values()];
   },
-  save(){if(MODE==='demo'){const {shop,me,members,suppliers,invoices,payments,acks,lang,devices}=S;if(!LS.set('kh_demo',{shop,me,members,suppliers,invoices,payments,acks,lang,devices}))toast(t('storageFull'))}},
+  save(){if(MODE==='demo'){const {shop,me,members,suppliers,invoices,payments,acks,lang,devices,settings,collectors,links,invites}=S;if(!LS.set('kh_demo',{shop,me,members,suppliers,invoices,payments,acks,lang,devices,settings,collectors,links,invites}))toast(t('storageFull'))}},
+  async saveSettings(row){
+    if(MODE==='demo'){S.settings={...row,shop_id:'demo-shop'};B.save();return S.settings}
+    const {data,error}=await sb.from('collection_settings').upsert({...row,shop_id:S.shop.id}).select().single();if(error)throw error;S.settings=data;return data},
+  async setLinkStatus(id,status){
+    if(MODE==='demo'){S.links.find(l=>l.id===id).status=status;B.save();return}
+    const {error}=await sb.from('collector_links').update({status}).eq('id',id);if(error)throw error;S.links.find(l=>l.id===id).status=status},
+  async colInvite(sid,name,phone){
+    if(MODE==='demo'){const token='demo'+uid().replace(/-/g,'').slice(0,20);S.invites=S.invites||[];S.invites.push({token,supplier_id:sid,name:name||null,phone:phone||null,created_at:new Date().toISOString()});B.save();return token}
+    const {data,error}=await sb.rpc('create_collector_invite',{p_supplier:sid,p_name:name||null,p_phone:phone||null});if(error)throw error;return data},
   async releaseDevice(user,device){
     if(MODE==='demo'){S.devices=S.devices.filter(d=>!(d.user_id===user&&d.device_id===device));B.save();return true}
     const {data,error}=await sb.rpc('release_device',{p_user:user,p_device:device});if(error)throw error;return data},
@@ -321,7 +353,7 @@ function switchLang(l){
 
 // ======================= التوجيه والعرض =======================
 let route=location.hash.slice(1)||'home';
-let keepTab=false;addEventListener('hashchange',()=>{const nr=location.hash.slice(1)||'home';if(nr.startsWith('sup/')&&nr!==route&&!keepTab)supTab='led';keepTab=false;if(nr==='audit')vAudit.rows=null;if(nr==='team')vTeam.devs=null;route=nr;render();scrollTo(0,0)});
+let keepTab=false;addEventListener('hashchange',()=>{const nr=location.hash.slice(1)||'home';if(nr.startsWith('sup/')&&nr!==route&&!keepTab)supTab='led';keepTab=false;if(nr==='audit')vAudit.rows=null;if(nr==='team')vTeam.devs=null;if(nr==='collect')vCollect.d=null;route=nr;render();scrollTo(0,0)});
 function go(r){location.hash=r}
 function render(){
   const app=$('#app');
@@ -341,6 +373,7 @@ function render(){
   else if(r==='stats')body=vStats();
   else if(r==='team')body=vTeam();
   else if(r==='audit')body=vAudit();
+  else if(r==='collect')body=vCollect();
   else body=vHome();
   const tab=r==='sup'?'sups':['home','sups','cheques','more'].includes(r)?r:'more';
   app.innerHTML=(MODE==='demo'?`<div class="demo-ribbon" onclick="exitDemo()">${t('demoRibbon')}</div>`:'')+subBanner()+body+`
@@ -416,13 +449,14 @@ function vSupplier(id){
   let tab='';
   if(supTab==='led')tab=`<div class="card led">${rows.reverse().map(([e,r])=>ledRow(e,r)).join('')}${+s.opening_balance?`<div class="row"><div class="dot" style="background:#EEF1F0">📒</div><div style="flex:1"><b style="font-size:14px">${t('openingBal')}</b><div class="mute" style="font-size:12px">${t('beforeApp')}</div></div><b class="num">${nf(s.opening_balance)}</b></div>`:''}${!rows.length&&!+s.opening_balance?`<div class="empty"><i>📭</i>${t('noMoves')}</div>`:''}</div>`;
   else if(supTab==='bills')tab=`<div class="card">${x.bills.slice().reverse().map(b=>`<div style="padding:10px 0;border-bottom:1px solid var(--line)" ${b.opening?'':`onclick="openEntry('i','${b.id}')"`}><div class="inv-mini"><b>${esc(b.ref||t('noRef'))} <span class="mute" style="font-weight:400">· ${dfmt(b.date)}</span></b><span class="pill ${b.status==='paid'?'p-grn':b.overdue?'p-red':b.status==='partial'?'p-amb':'p-gry'}">${b.status==='paid'?t('billPaid'):b.overdue?t('lateDays',daysBetween(b.due_date,today())):b.status==='partial'?t('partial'):t('unpaid')}</span></div><div class="bar"><i style="width:${b.paid/b.amount*100}%;background:${b.overdue?'var(--red)':'var(--pri)'}"></i></div><div class="inv-mini mute"><span class="num">${t('paidOf',nf(b.paid),nf(b.amount))}</span><span class="num">${b.rem>0?t('remaining',da(b.rem)):''}</span></div></div>`).join('')||`<div class="empty">${t('noBills')}</div>`}<p class="mute" style="font-size:12px;margin:10px 0 0">${t('fifoNote')}</p></div>`;
+  else if(supTab==='col')tab=supCollectors(s);
   else tab=`<div class="card">${acks.map(a=>`<div class="kv" style="display:block"><div style="display:flex;justify-content:space-between"><span class="pill ${a.status==='ok'?'p-grn':'p-red'}">${a.status==='ok'?t('ackOk'):t('ackNo')}</span><span class="mute" style="font-size:12px">${tfmt(a.created_at)}</span></div><div class="num" style="margin-top:6px">${t('balThen',da(a.balance))}</div>${a.note?`<div style="margin-top:4px">«${esc(a.note)}»</div>`:''}</div>`).join('')||`<div class="empty"><i>🤝</i>${t('noAcks')}</div>`}</div>`;
   return topBar(s.name,(s.category||'')+(s.phone?' · '+ltr(s.phone):''),true,isOwner()?`<button class="ib" onclick="supForm('${id}')" aria-label="${t('edit')}">✏️</button>`:'')+`<div class="wrap">
   <div class="hero"><div class="lbl">${x.bal>=0?t('balOwed'):t('balCredit')}</div><div class="big num">${da(Math.abs(x.bal))}</div>
    <div class="row"><div><span>${t('overdue')}</span><b class="num">${da(x.od)}</b></div><div><span>${t('totalPurch')}</span><b class="num">${da(x.purchases)}</b></div></div></div>
   ${x.lastAck&&x.lastAck.status==='dispute'&&!x.lastAck.seen?`<div class="alert a-red" onclick="openAck('${x.lastAck.id}')"><div class="ic">⚠️</div><div><b>${t('supDisputes')}</b><span>${esc(x.lastAck.note||'')}</span></div></div>`:''}
   <div class="acts"><div class="act" onclick="invForm('${id}')"><i>📦</i>${t('actGoods')}</div><div class="act" onclick="payForm('${id}')"><i>💸</i>${t('actPay')}</div><div class="act" onclick="shareStmt('${id}')"><i>🔗</i>${t('actLink')}</div><div class="act" onclick="printStmt('${id}')"><i>📄</i>PDF</div></div>
-  <div class="tabs">${[['led',t('tabLed')],['bills',t('tabBills')],['acks',t('tabAcks')]].map(([k,l])=>`<button class="${supTab===k?'on':''}" onclick="supTab='${k}';render()">${l}</button>`).join('')}</div>
+  <div class="tabs">${[['led',t('tabLed')],['bills',t('tabBills')],['col',t('tabCol')],['acks',t('tabAcks')]].map(([k,l])=>`<button class="${supTab===k?'on':''}" onclick="supTab='${k}';render()">${l}</button>`).join('')}</div>
   ${tab}</div>`}
 
 // ---------- الشيكات ----------
@@ -466,7 +500,7 @@ function vStats(){
 
 // ---------- المزيد / الفريق / السجل ----------
 function vMore(){
-  const L=[['📊',t('mStats'),"go('stats')"],['🎙️',t('voiceInput'),"voiceAdd()"],['👥',t('mTeam'),"go('team')"],isOwner()?['🧾',t('mAudit'),"go('audit')"]:null,['➕',t('newSup'),"supForm()"],['⬇️',t('mExport'),"exportCsv()"],['📲',t('mInstall'),"installApp()"],
+  const L=[['📊',t('mStats'),"go('stats')"],['🎙️',t('voiceInput'),"voiceAdd()"],['👥',t('mTeam'),"go('team')"],isOwner()?['⚙️',t('mCollect'),"go('collect')"]:null,isOwner()?['🧾',t('mAudit'),"go('audit')"]:null,['➕',t('newSup'),"supForm()"],['⬇️',t('mExport'),"exportCsv()"],['📲',t('mInstall'),"installApp()"],
     MODE==='demo'?['🔄',t('mReset'),"resetDemo()"]:null,MODE==='demo'?['🚀',t('mStartReal'),"exitDemo()"]:['🚪',t('logout'),"logout()"]].filter(Boolean);
   return topBar(t('more'),S.shop?S.shop.name:'')+`<div class="wrap">
   <div class="card" style="display:flex;gap:12px;align-items:center"><div class="av" style="background:var(--deep)">${esc((S.me.name||t('ownerDef'))[0])}</div><div style="flex:1;min-width:0"><b>${esc(S.me.name||'')}</b><div class="mute" style="font-size:12.5px">${isOwner()?t('roleOwnerFull'):t('roleCashierLim')}</div></div></div>
@@ -489,6 +523,65 @@ function devicesCard(){
     ${ds.map(d=>{const mine=d.device_id===DEVICE_ID&&m.user_id===S.me.user_id;return `<div class="kv" style="align-items:center"><span>📱 ${esc(d.label||'—')}${mine?` <span class="pill p-grn">${t('devThis')}</span>`:''}<br><small class="mute">${t('devLast',tfmt(d.last_seen))}</small></span>${mine?'':`<button class="chip" onclick="askRelease('${m.user_id}','${escA(d.device_id)}')">${t('devRelease')}</button>`}</div>`}).join('')||`<div class="mute" style="font-size:12.5px;padding:4px 0">${t('devNone')}</div>`}</div>`}).join('')}</div>`}
 function askRelease(user,device){const b=sheet(t('devReleaseQ'),`<p>${t('devReleaseP')}</p><button class="btn dang w" id="rl">${t('devRelease')}</button>`);
   b.querySelector('#rl').onclick=async()=>{try{await B.releaseDevice(user,device);vTeam.devs=null;closeSheetThen(render);toast(t('devReleased'))}catch(e){toast(t('err',e.message))}}}
+// ---------- المحصّلون (تبويب في صفحة المورد) ----------
+const colOf=cid=>(S.collectors||[]).find(c=>c.id===cid)||{};
+function supCollectors(s){
+  const mode=s.collection_mode||'queue',ls=(S.links||[]).filter(l=>l.supplier_id===s.id);
+  return `<div class="card"><div class="kv"><span>${t('cmLabel')}</span><b>${t('cmL')[mode]}${mode==='priority'?' · '+t('cmRankN',s.priority_rank||1):''}</b></div><p class="mute" style="font-size:12.5px;margin:6px 0 0">${t('cmD')[mode]}</p></div>
+  <div class="card list">${ls.map(l=>{const c=colOf(l.collector_id);return `<div class="it" style="cursor:default"><div class="av" style="background:${colorOf(c.name||'?')}">${esc((c.name||'?')[0])}</div><div class="mid"><b>${esc(c.name||'—')}</b><span>${ltr(esc(c.phone||''))}${c.company?' · '+esc(c.company):''}</span></div>
+    <div class="end"><span class="pill ${l.status==='active'?'p-grn':'p-gry'}">${l.status==='active'?t('colActive'):t('colBlocked')}</span>${isOwner()?`<div style="margin-top:6px"><button class="chip" onclick="setLink('${l.id}','${l.status==='active'?'blocked':'active'}')">${l.status==='active'?t('colBlock'):t('colUnblock')}</button></div>`:''}</div></div>`}).join('')||`<div class="empty"><i>🧾</i>${t('colNone')}</div>`}
+  <p class="mute" style="font-size:12px;margin:8px 0 0">${t('colHint')}</p></div>
+  ${isOwner()?`<button class="btn w" onclick="inviteCollector('${s.id}')">${t('colInvite')}</button>`:''}`}
+async function setLink(id,status){if(!guard())return;try{await B.setLinkStatus(id,status);render();toast(status==='blocked'?t('colBlockedT'):t('colUnblockedT'))}catch(e){toast(t('err',e.message))}}
+function inviteCollector(sid){if(!guard())return;const s=S.suppliers.find(x=>x.id===sid);
+  const b=sheet(t('colInvite').replace(/^\+\s*/,''),`<p style="line-height:1.8;margin-top:0">${t('inviteColP')}</p>
+  <div class="f"><label>${t('colName')}</label><input id="cn" maxlength="80"></div><div class="f"><label>${t('colPhone')}</label><input id="cp" type="tel" inputmode="tel" dir="ltr" placeholder="0661 23 45 67"></div>
+  <button class="btn w" id="cgo">${t('colCreate')}</button>`);
+  b.querySelector('#cgo').onclick=async()=>{const name=b.querySelector('#cn').value.trim(),phone=b.querySelector('#cp').value.trim(),btn=b.querySelector('#cgo');btn.disabled=true;
+    try{const token=await B.colInvite(sid,name,phone);const link=location.href.split('#')[0].replace(/[^/]*$/,'')+'collector.html'+(MODE==='demo'?'?demo':'')+'#i='+token;
+      const msg=t('waColInvite',{name,shop:S.shop.name,supplier:s.name,link});
+      replaceSheet(t('colLinkReady'),`<div class="card" style="word-break:break-all;font-size:13px;direction:ltr;text-align:left" id="clink">${esc(link)}</div>
+      ${waBtn(waUrl(phone,msg),t('sendWa'))}<div style="height:8px"></div><button class="btn ghost w" onclick="copyText(decodeURIComponent('${encodeURIComponent(link)}'))">${t('copyLink')}</button>`)}
+    catch(e){btn.disabled=false;toast(t('err',e.message))}}}
+
+// ---------- إعدادات التحصيل (المالك) ----------
+const hm=v=>String(v||'').slice(0,5);
+function vCollect(){
+  if(!isOwner())return topBar(t('mCollect'),'',true)+`<div class="empty">—</div>`;
+  const d=vCollect.d||(vCollect.d=JSON.parse(JSON.stringify(S.settings||demoSettings())));
+  const wk=isFr()?[1,2,3,4,5,6,0]:[6,0,1,2,3,4,5],DN=t('dayNames');
+  const opt=(k,ti,de)=>`<label class="opt ${d.queue_mode===k?'on':''}"><input type="radio" name="qm" value="${k}" ${d.queue_mode===k?'checked':''} onchange="vCollect.d.queue_mode='${k}';render()"><b>${ti}</b><span>${de}</span></label>`;
+  const num=(k,min,max)=>`<input type="number" inputmode="numeric" min="${min}" max="${max}" value="${d[k]}" onchange="vCollect.d.${k}=+this.value">`;
+  return topBar(t('mCollect'),t('csSub'),true)+`<div class="wrap">
+  <div class="card"><b>${t('csDays')}</b><div class="chips" style="margin-top:10px">${wk.map(i=>`<button type="button" class="chip ${d.days.includes(i)?'on':''}" onclick="csDay(${i})">${DN[i]}</button>`).join('')}</div></div>
+  <div class="card"><b>${t('csQueueMode')}</b>${opt('onsite_qr',t('qmOnsite'),t('qmOnsiteD'))}${opt('remote',t('qmRemote'),t('qmRemoteD'))}${opt('manual',t('qmManual'),t('qmManualD'))}
+   ${d.queue_mode==='remote'?`<div class="f" style="margin-top:12px"><label>${t('csOpenTime')}</label><input type="time" value="${hm(d.queue_open_time)}" onchange="vCollect.d.queue_open_time=this.value"></div>`:''}
+   ${d.queue_mode==='onsite_qr'?`<label class="opt ${d.gps_check?'on':''}" style="margin-top:12px"><input type="checkbox" ${d.gps_check?'checked':''} onchange="vCollect.d.gps_check=this.checked;render()"><b>${d.gps_check?'☑':'☐'} ${t('csGps')}</b><span>${t('csGpsD')}</span></label>
+     ${d.gps_check?`<div class="kv" style="align-items:center"><span>${d.gps_lat!=null?t('csGpsOk'):t('csGpsNone')}</span><button type="button" class="chip" onclick="csGps()">${t('csGpsSet')}</button></div>`:''}`:''}</div>
+  <div class="card"><div class="grid2"><div class="f"><label>${t('csPayout')}</label><input type="time" value="${hm(d.payout_start_time)}" onchange="vCollect.d.payout_start_time=this.value"></div>
+   <div class="f"><label>${t('csLimit')}</label>${num('daily_queue_limit',1,200)}</div></div>
+   <p class="mute" style="font-size:12px;margin:-4px 0 12px">${t('csLimitHint')}</p>
+   <div class="f"><label>${t('csCarry')}</label><select onchange="vCollect.d.carry_over=this.value">${Object.entries(t('coL')).map(([k,l])=>`<option value="${k}" ${d.carry_over===k?'selected':''}>${l}</option>`).join('')}</select></div>
+   <div class="f" style="margin:0"><label>${t('csNotify')}</label>${num('notify_before',0,20)}</div></div>
+  <div class="card"><b>${t('csAppts')}</b><div class="grid2" style="margin-top:10px"><div class="f"><label>${t('csSlot')}</label>${num('slot_minutes',5,120)}</div><div class="f"><label>${t('csMaxAppts')}</label>${num('max_appointments_per_day',0,200)}</div></div>
+   <label style="display:block;font-size:13px;color:var(--mute);margin-bottom:6px;font-weight:500">${t('csWindows')}</label>
+   ${d.appointment_windows.map((w,i)=>`<div style="display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:center;margin-bottom:10px;padding-bottom:10px;border-bottom:1px dashed var(--line)" class="f">
+     <select style="grid-column:1/-1" onchange="vCollect.d.appointment_windows[${i}].day=+this.value">${wk.map(k=>`<option value="${k}" ${w.day===k?'selected':''}>${DN[k]}</option>`).join('')}</select>
+     <input type="time" value="${hm(w.from)}" aria-label="${t('csFrom')}" onchange="vCollect.d.appointment_windows[${i}].from=this.value"><input type="time" value="${hm(w.to)}" aria-label="${t('csTo')}" onchange="vCollect.d.appointment_windows[${i}].to=this.value">
+     <button type="button" class="ib" onclick="vCollect.d.appointment_windows.splice(${i},1);render()" aria-label="✕">${I.x}</button></div>`).join('')||`<p class="mute" style="font-size:12.5px;margin:0 0 8px">${t('csNoWindows')}</p>`}
+   <button type="button" class="chip" onclick="vCollect.d.appointment_windows.push({day:${wk.find(k=>d.days.includes(k))??2},from:'10:00',to:'12:00'});render()">${t('csAddWindow')}</button></div>
+  <p class="mute" style="font-size:12.5px;text-align:center">${t('csNext')}</p>
+  <button class="btn w" onclick="saveCollect()" ${writable()?'':'disabled'}>${t('csSave')}</button></div>`}
+function csDay(i){const d=vCollect.d;d.days=d.days.includes(i)?d.days.filter(x=>x!==i):[...d.days,i].sort();render()}
+function csGps(){if(!navigator.geolocation)return toast(t('csGpsFail'));navigator.geolocation.getCurrentPosition(p=>{Object.assign(vCollect.d,{gps_lat:+p.coords.latitude.toFixed(6),gps_lng:+p.coords.longitude.toFixed(6)});render();toast(t('csGpsOk'))},()=>toast(t('csGpsFail')),{enableHighAccuracy:true,timeout:10000})}
+async function saveCollect(){if(!guard())return;const d=vCollect.d;
+  if(!d.days.length)return toast(t('csNoDays'));
+  if(d.appointment_windows.some(w=>!w.from||!w.to||w.to<=w.from))return toast(t('csBadWindow'));
+  const cl=(v,a,b)=>Math.min(b,Math.max(a,Math.round(+v||0)));
+  const row={days:d.days,queue_mode:d.queue_mode,queue_open_time:hm(d.queue_open_time)||'07:00',payout_start_time:hm(d.payout_start_time)||'09:00',daily_queue_limit:cl(d.daily_queue_limit,1,200),carry_over:d.carry_over,
+    slot_minutes:cl(d.slot_minutes,5,120),appointment_windows:d.appointment_windows.map(w=>({day:+w.day,from:hm(w.from),to:hm(w.to)})),max_appointments_per_day:cl(d.max_appointments_per_day,0,200),
+    notify_before:cl(d.notify_before,0,20),gps_check:!!d.gps_check,gps_lat:d.gps_lat??null,gps_lng:d.gps_lng??null};
+  try{await B.saveSettings(row);vCollect.d=null;render();toast(t('csSaved'))}catch(e){toast(t('err',e.message))}}
 async function vAuditLoad(){await new Promise(r=>setTimeout(r,0));
   if(MODE==='demo'){vAudit.rows=[...S.invoices.map(x=>({...x,t:'i'})),...S.payments.map(x=>({...x,t:'p'}))].flatMap(e=>{const a=[{at:e.created_at,action:'insert',e}];if(e.void)a.push({at:e.voided_at||e.created_at,action:'void',e});return a}).sort((a,b)=>b.at.localeCompare(a.at)).slice(0,150)}
   else{const {data}=await sb.from('audit').select('*').order('at',{ascending:false}).limit(200);vAudit.rows=(data||[]).map(r=>{const e={...(r.new_row||r.old_row),t:r.tbl==='payments'?'p':r.tbl==='invoices'?'i':'s'};const o=r.old_row||{},n=r.new_row||{};let act=r.action;if(act==='update'){if(n.void&&!o.void)act='void';else if(n.cheque_status!==o.cheque_status)act=n.cheque_status==='cashed'?'cashed':'bounced';else if(n.wa_sent_at!==o.wa_sent_at)act='wa'}return {at:r.at,action:act,e,by:r.by_user,tbl:r.tbl,old:r.old_row}})}
@@ -531,9 +624,14 @@ function supForm(id){if(!guard())return;
   <div class="grid2"><div class="f"><label>${t('fTerm')}</label><input name="term_days" type="number" inputmode="numeric" value="${s.term_days??15}"></div>
   <div class="f"><label>${t('fLimit',t('cur'))}</label><input name="limit_amount" type="number" inputmode="decimal" value="${s.limit_amount||''}" placeholder="${t('optional')}"></div></div>
   ${id?'':`<div class="f"><label>${t('fOpening',t('cur'))}</label><input name="opening_balance" type="number" inputmode="decimal" placeholder="0"></div>`}
+  <div class="grid2"><div class="f"><label>${t('cmLabel')}</label><select name="collection_mode">${['queue','appointment','priority'].map(k=>`<option value="${k}" ${(s.collection_mode||'queue')===k?'selected':''}>${t('cmL')[k]}</option>`).join('')}</select></div>
+  <div class="f" id="rankf" style="${s.collection_mode==='priority'?'':'visibility:hidden'}"><label>${t('cmRank')}</label><input name="priority_rank" type="number" inputmode="numeric" min="1" value="${s.priority_rank||1}"></div></div>
+  <p class="mute" id="cmd" style="font-size:12px;margin:-4px 0 12px">${t('cmD')[s.collection_mode||'queue']}</p>
   <button class="btn w">${id?t('save'):t('addSup')}</button></form>`);
+  b.querySelector('[name=collection_mode]').onchange=e=>{b.querySelector('#rankf').style.visibility=e.target.value==='priority'?'':'hidden';b.querySelector('#cmd').textContent=t('cmD')[e.target.value]};
   b.querySelector('#sf').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));
-    const row={name:f.name.trim(),phone:f.phone.trim()||null,category:f.category.trim()||null,term_days:+f.term_days||0,limit_amount:+f.limit_amount||0};
+    const row={name:f.name.trim(),phone:f.phone.trim()||null,category:f.category.trim()||null,term_days:+f.term_days||0,limit_amount:+f.limit_amount||0,
+      collection_mode:f.collection_mode,priority_rank:f.collection_mode==='priority'?Math.max(1,Math.round(+f.priority_rank||1)):0};
     if(!id)row.opening_balance=+f.opening_balance||0;
     try{const r=id?await B.upd('suppliers',id,row):await B.add('suppliers',row);closeSheetThen(()=>{render();if(!id)go('sup/'+r.id)});toast(t('saved'))}catch(err){toast(t('err',err.message))}}}
 
@@ -796,9 +894,11 @@ function renderOnboard(){authTab='new';$('#app').innerHTML='';renderAuthOnboard(
 function renderAuthOnboard(){
   $('#app').innerHTML=`<div class="land"><div class="lang-top">${I18N.langSwitch()}</div><h1 class="brand" style="font-size:28px">${t('hello')}</h1><p>${t('notLinked')}</p>
   <div class="card" style="color:var(--ink)"><form id="ob"><div class="f"><label>${t('shopNew')}</label><input name="shop" placeholder="${t('shopPh')}"></div><div class="f"><label>${t('orCode')}</label><input name="code" inputmode="numeric" maxlength="6"></div><button class="btn w">${t('continue')}</button></form>
-  <p style="text-align:center"><a style="color:var(--mute);cursor:pointer" onclick="logout()">${t('logout')}</a></p></div></div>`;
+  <p style="text-align:center"><a style="color:var(--pri);font-weight:600" href="collector.html">${t('cpOpenPortal')}</a></p><p style="text-align:center"><a style="color:var(--mute);cursor:pointer" onclick="logout()">${t('logout')}</a></p></div></div>`;
   $('#ob').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));try{const r=f.code?await sb.rpc('join_shop',{p_code:f.code}):await sb.rpc('create_shop',{p_name:f.shop||t('myShop')});if(r.error)throw (/bad code/.test(r.error.message)?new Error(t('errBadCode')):r.error);await afterLogin()}catch(err){toast(err.message)}}}
-async function afterLogin(){const {data}=await sb.auth.getUser();me_id=data.user&&data.user.id;if(!me_id)return render();await regDevice();await B.load();subscribe();render()}
+async function afterLogin(){const {data}=await sb.auth.getUser();me_id=data.user&&data.user.id;if(!me_id)return render();await regDevice();await B.load();if(await toCollector())return;subscribe();render()}
+// a collector account (not a shop member) belongs in collector.html
+async function toCollector(){if(S.me||!sb)return false;try{const {data}=await sb.rpc('my_collector');if(data){location.href='collector.html';return true}}catch(e){}return false}
 async function logout(){if(sb)await sb.auth.signOut();me_id=null;devBlocked=false;S={shop:null,me:null,suppliers:[],invoices:[],payments:[],acks:[],members:[]};MODE=null;LS.set('kh_mode',null);location.hash='';render()}
 let chan=null,reloadT=null;
 function subscribe(){if(chan||!sb)return;chan=sb.channel('kh');
@@ -812,7 +912,7 @@ async function boot(){
   if(MODE==='live'){if(!SB_URL||!window.supabase){MODE=null;return render()}
     // x-device-id is checked by the database (can_write) on every write
     if(!sb)sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true},global:{headers:{'x-device-id':DEVICE_ID}}});
-    const {data}=await sb.auth.getSession();me_id=data.session&&data.session.user.id;if(me_id){try{await regDevice();await B.load();subscribe()}catch(e){toast(t('loadFail',e.message))}}
+    const {data}=await sb.auth.getSession();me_id=data.session&&data.session.user.id;if(me_id){try{await regDevice();await B.load();if(await toCollector())return;subscribe()}catch(e){toast(t('loadFail',e.message))}}
     try{if('Notification'in window&&Notification.permission==='default'&&S.me&&S.me.role==='owner')setTimeout(()=>Notification.requestPermission(),4000)}catch(e){}}
   else if(MODE==='demo')await B.load();
   render()}

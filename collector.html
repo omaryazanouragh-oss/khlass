@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>بوابة المحصّل · خلاص</title>
+<meta name="theme-color" content="#0B3D33">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="i18n.js"></script>
+<style>
+:root{--bg:#F3F5F4;--ink:#0E1A24;--mute:#66737F;--line:#E4E9E7;--pri:#0B7A5E;--pri2:#0FA37A;--deep:#0B3D33;--gold:#F2B33D;--red:#E5484D;--amber:#E88A0C;--blue:#3E63DD;--sh:0 1px 2px rgba(14,26,36,.05),0 6px 20px rgba(14,26,36,.06)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans Arabic",system-ui,sans-serif;font-size:15px}
+h1,h2,h3,.num{font-family:"Readex Pro","IBM Plex Sans Arabic",sans-serif}.num{font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}
+#app{max-width:560px;margin:0 auto;min-height:100vh;padding-bottom:84px}
+.top{position:sticky;top:0;z-index:20;background:rgba(243,245,244,.94);backdrop-filter:blur(12px);padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:10px}
+.top .ttl{flex:1;min-width:0}.top h1{font-size:19px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.top small{color:var(--mute);font-size:12px}
+.ribbon{background:var(--gold);color:#3D2A00;text-align:center;font-size:12.5px;padding:6px;font-weight:600}
+.wrap{padding:0 16px}
+.card{background:#fff;border-radius:18px;box-shadow:var(--sh);padding:14px 16px;margin-bottom:12px}
+.hero{background:radial-gradient(120% 140% at 100% 0%,#14946f 0%,#0B5A47 45%,#0B3D33 100%);color:#fff;border-radius:22px;padding:16px 18px;margin-bottom:10px}
+.hero small{opacity:.8;font-size:12.5px}.hero .big{font-size:28px;font-weight:700;margin:2px 0 4px}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}.kv:last-child{border:0}.kv>span:first-child{color:var(--mute)}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:99px;font-size:11.5px;font-weight:600}
+.p-grn{background:#DDF5EC;color:#0B7A5E}.p-amb{background:#FFEFD6;color:#A35F00}.p-gry{background:#EEF1F0;color:#55626C}.p-red{background:#FFE4E5;color:#C22B30}.p-blu{background:#E3E9FF;color:#2F4FC2}
+.mute{color:var(--mute)}.red{color:var(--red)}.grn{color:var(--pri)}
+.btn{display:flex;width:100%;align-items:center;justify-content:center;gap:8px;border:0;border-radius:14px;padding:13px 16px;font-weight:600;cursor:pointer;background:var(--pri);color:#fff;font-size:15px;text-decoration:none}
+.btn.ghost{background:#fff;border:1px solid var(--line);color:var(--ink)}.btn:disabled{opacity:.5}
+.f{margin-bottom:12px}.f label{display:block;font-size:13px;color:var(--mute);margin-bottom:5px;font-weight:500}
+.f input{width:100%;border:1.5px solid var(--line);background:#fff;border-radius:13px;padding:12px 13px;outline:none;font-size:16px}.f input:focus{border-color:var(--pri)}
+.seg{display:flex;background:#E8ECEA;border-radius:13px;padding:4px;margin-bottom:12px}.seg button{flex:1;border:0;background:none;padding:9px;border-radius:10px;font-weight:600;cursor:pointer;font-size:14px;color:var(--mute)}.seg button.on{background:#fff;color:var(--ink);box-shadow:var(--sh)}
+.nav{position:fixed;bottom:0;left:0;right:0;z-index:30;display:flex;justify-content:center;padding:0 0 env(safe-area-inset-bottom);background:#fff;border-top:1px solid var(--line)}
+.nav .in{display:flex;width:100%;max-width:560px}.nav a{flex:1;text-align:center;padding:10px 0 9px;font-size:12px;color:var(--mute);cursor:pointer;text-decoration:none}.nav a i{display:block;font-style:normal;font-size:21px;margin-bottom:2px}.nav a.on{color:var(--pri);font-weight:600}
+.shopc .hd{display:flex;align-items:center;gap:10px;margin-bottom:8px}.av{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-weight:700;color:#fff;flex:none;font-family:"Readex Pro"}
+.line{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px dashed var(--line);font-size:14px}.line i{font-style:normal;font-size:17px;flex:none;width:24px;text-align:center}
+.row{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px dashed var(--line)}.row:last-child{border:0}.dot{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;flex:none}
+.land{position:relative;min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:30px 22px;background:radial-gradient(100% 70% at 100% 0%,#14946f,#0B3D33 70%);color:#fff}
+.land h1{font-size:30px;margin:14px 0 6px}.land p{opacity:.88;line-height:1.7}.land .card{color:var(--ink)}
+.lang-top{position:absolute;top:calc(16px + env(safe-area-inset-top));inset-inline-end:16px}
+.lsw{display:inline-flex;gap:2px;background:rgba(255,255,255,.14);border-radius:99px;padding:3px;flex:none}
+.lsw button{border:0;background:none;color:inherit;padding:6px 12px;border-radius:99px;font:600 13px "Readex Pro",sans-serif;cursor:pointer}
+.lsw button[lang=ar]{font-family:"IBM Plex Sans Arabic",sans-serif}.lsw button.on{background:#fff;color:var(--deep)}
+.lsw.lt{background:#E8ECEA;color:var(--mute)}.lsw.lt button.on{color:var(--ink);box-shadow:var(--sh)}
+.ov{position:fixed;inset:0;background:rgba(10,20,25,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:24px 24px 0 0;padding:8px 16px calc(20px + env(safe-area-inset-bottom))}
+.sheet .hd{display:flex;align-items:center;gap:10px;margin:8px 0 12px}.sheet .hd h2{flex:1;margin:0;font-size:18px}
+.ib{width:38px;height:38px;border-radius:12px;border:1px solid var(--line);background:#fff;display:grid;place-items:center;cursor:pointer;flex:none}
+.toast{position:fixed;bottom:96px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 18px;border-radius:14px;z-index:90;font-size:14px;max-width:90vw}
+.empty{text-align:center;color:var(--mute);padding:26px 10px;line-height:1.7}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
+<script>
+// نفس إعدادات index.html (الرابط والمفتاح العام فقط)
+const SB_URL='https://zgbwgysosyxsswctjmoh.supabase.co';
+const SB_KEY='sb_publishable_L8x38aUn7oNplUihaT5M4w_y1OlnOkY';
+'use strict';
+const t=I18N.t,$=s=>document.querySelector(s);
+const escA=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc=s=>escA(String(s??'').replace(/(\d)[ \u202f](?=\d{3}(?!\d))/g,'$1\u00a0'));
+const nf=(n,p='')=>'\u2066'+p+Math.round(+n||0).toLocaleString('fr-FR').replace(/[\u202f ]/g,'\u00a0')+'\u2069';
+const da=n=>nf(n)+' '+t('cur');
+const ltr=s=>s?'\u2066'+s+'\u2069':'';
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const addDays=(iso,n)=>{const d=new Date(iso+'T12:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
+const dfmt=iso=>iso?String(iso).slice(8,10)+'/'+String(iso).slice(5,7)+'/'+String(iso).slice(0,4):'';
+const hm=v=>String(v||'').slice(0,5);
+const meth=m=>t('methods')[m]||'';
+const COLORS=['#0B7A5E','#3E63DD','#E88A0C','#C2410C','#7C3AED','#0E7490','#BE185D','#4D7C0F'];
+const colorOf=s=>{let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))|0;return COLORS[Math.abs(h)%COLORS.length]};
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+function toast(m){const el=document.createElement('div');el.className='toast';el.textContent=m;document.body.appendChild(el);setTimeout(()=>el.remove(),2800)}
+const LOGO=(s=40)=>`<svg width="${s}" height="${s}" viewBox="0 0 64 64"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#16B386"/><stop offset="1" stop-color="#0B3D33"/></linearGradient></defs><rect width="64" height="64" rx="18" fill="url(#lg)"/><path d="M18 33l9 9 19-20" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="48" cy="46" r="6" fill="#F2B33D"/></svg>`;
+const DEVICE_ID=(()=>{let d=null;try{d=localStorage.getItem('kh_device')}catch(e){}if(!d){d=crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);try{localStorage.setItem('kh_device',d)}catch(e){}}return d})();
+const deviceLabel=()=>{const u=navigator.userAgent;const os=/Android/i.test(u)?'Android':/iPhone|iPad/i.test(u)?'iPhone':/Windows/i.test(u)?'Windows':/Mac/i.test(u)?'Mac':'Linux';const br=/Chrome\//.test(u)?'Chrome':/Firefox\//.test(u)?'Firefox':/Safari\//.test(u)?'Safari':'';return os+(br?' · '+br:'')};
+// demo mode = the app's demo data (kh_demo) seen by the demo collector «Samir»; live = Supabase
+const MODE=new URLSearchParams(location.search).has('demo')||!SB_URL?'demo':'live';
+const token=(location.hash.match(/[#&]i=([A-Za-z0-9]+)/)||[])[1]||null;
+let sb=null,session=null,H=null,tab='today',devBlocked=false,authTab='signup',invite=null;
+
+// ======================= البيانات =======================
+const isActiveShop=s=>s&&s.status==='active'&&s.subscription_until>=today();
+function demoBalance(D,sid){const s=D.suppliers.find(x=>x.id===sid);
+  return (+s.opening_balance||0)+D.invoices.filter(i=>i.supplier_id===sid&&!i.void).reduce((a,i)=>a+(i.kind==='return'?-i.amount:+i.amount),0)
+    -D.payments.filter(p=>p.supplier_id===sid&&!p.void&&p.cheque_status!=='bounced').reduce((a,p)=>a+ +p.amount,0)}
+const C={
+  async home(){
+    if(MODE==='demo'){const D=LS.get('kh_demo',null);if(!D||!D.collectors)return null;const me=D.collectors.find(c=>c.user_id==='demo-collector');if(!me)return null;const act=isActiveShop(D.shop);
+      return {me,links:D.links.filter(l=>l.collector_id===me.id).map(l=>{const s=D.suppliers.find(x=>x.id===l.supplier_id),on=l.status==='active'&&act;
+        return {link_id:l.id,status:l.status,shop:{id:D.shop.id,name:D.shop.name,city:D.shop.city,phone:D.shop.phone,active:act},supplier:{id:s.id,name:s.name,collection_mode:s.collection_mode||'queue'},settings:D.settings||null,
+          balance:on?demoBalance(D,s.id):null,pending_cheques:on?D.payments.filter(p=>p.supplier_id===s.id&&!p.void&&p.method==='cheque'&&p.cheque_status==='pending').reduce((a,p)=>a+ +p.amount,0):null}})}}
+    const {data,error}=await sb.rpc('collector_home');if(error)throw error;return data},
+  async statement(linkId){
+    if(MODE==='demo'){const D=LS.get('kh_demo',null),l=D.links.find(x=>x.id===linkId),s=D.suppliers.find(x=>x.id===l.supplier_id);if(l.status!=='active'||!isActiveShop(D.shop))return null;
+      return {shop:{name:D.shop.name,city:D.shop.city},supplier:{name:s.name,opening:+s.opening_balance||0},at:new Date().toISOString(),
+        invoices:D.invoices.filter(i=>i.supplier_id===s.id&&!i.void).map(i=>({kind:i.kind,ref:i.ref,amount:+i.amount,date:i.date})),
+        payments:D.payments.filter(p=>p.supplier_id===s.id&&!p.void&&p.cheque_status!=='bounced').map(p=>({amount:+p.amount,date:p.date,method:p.method,cheque_no:p.cheque_no,cheque_due:p.cheque_due,cheque_status:p.cheque_status,receiver:p.receiver_name,signed:!!p.signature}))}}
+    const {data,error}=await sb.rpc('collector_statement',{p_link:linkId});if(error)throw error;return data},
+  async inviteInfo(tk){
+    if(MODE==='demo'){const D=LS.get('kh_demo',null);const iv=D&&(D.invites||[]).find(x=>x.token===tk);if(!iv)return null;const s=D.suppliers.find(x=>x.id===iv.supplier_id);
+      return {shop:D.shop.name,city:D.shop.city,supplier:s&&s.name,name:iv.name,phone:iv.phone,valid:!iv.used&&isActiveShop(D.shop),used:!!iv.used,shop_active:isActiveShop(D.shop)}}
+    const {data,error}=await sb.rpc('collector_invite_info',{p_token:tk});if(error)throw error;return data},
+  async accept(tk,name,phone,company){
+    if(MODE==='demo'){const D=LS.get('kh_demo',null),iv=D.invites.find(x=>x.token===tk);if(!iv||iv.used)throw new Error('bad invite');
+      let me=D.collectors.find(c=>c.user_id==='demo-collector');if(!me){me={id:'c'+Date.now(),user_id:'demo-collector',name:name||iv.name||'—',phone:phone||iv.phone,company:company||null};D.collectors.push(me)}
+      const ex=D.links.find(l=>l.collector_id===me.id&&l.supplier_id===iv.supplier_id);if(ex)ex.status='active';else D.links.push({id:'l'+Date.now(),shop_id:D.shop.id,collector_id:me.id,supplier_id:iv.supplier_id,status:'active'});
+      iv.used=true;LS.set('kh_demo',D);return}
+    const {error}=await sb.rpc('accept_collector_invite',{p_token:tk,p_name:name||null,p_phone:phone||null,p_company:company||null});if(error)throw error},
+  async saveProfile(name,company){
+    if(MODE==='demo'){const D=LS.get('kh_demo',null),me=D.collectors.find(c=>c.user_id==='demo-collector');Object.assign(me,{name,company:company||null});LS.set('kh_demo',D);return}
+    const {error}=await sb.from('collectors').update({name,company:company||null}).eq('id',H.me.id);if(error)throw error}
+};
+
+// ======================= العرض =======================
+function switchLang(l){I18N.setLang(l);document.title=t('cpTitle');render()}
+async function reload(){try{H=await C.home()}catch(e){toast(t('err',e.message))}render()}
+function render(){
+  document.title=t('cpTitle');
+  if(devBlocked)return gate('📱',t('devBlockedT'),t('devBlockedP'));
+  if(token&&invite!==false)return renderInvite();   // an invite link works before login (sign-up form inside)
+  if(MODE==='live'&&!session)return renderAuth();
+  if(!H||!H.me)return gate('🔗',t('cpHead'),t('cpNoInvite'),true);
+  const body=tab==='shops'?vShops():tab==='me'?vMe():vToday();
+  $('#app').innerHTML=(MODE==='demo'?`<div class="ribbon">${t('cpDemo')}</div>`:'')+`<div class="top"><div style="flex:none">${LOGO()}</div><div class="ttl"><h1>${t('cpHead')}</h1><small>${esc(H.me.name)}${H.me.company?' · '+esc(H.me.company):''}</small></div></div>
+  <div class="wrap">${body}</div>
+  <nav class="nav"><div class="in">${[['today','📅',t('cpToday')],['shops','🏪',t('cpShops')],['me','👤',t('cpMe')]].map(([k,i,l])=>`<a class="${tab===k?'on':''}" onclick="tab='${k}';render();scrollTo(0,0)"><i>${i}</i>${l}</a>`).join('')}</div></nav>`}
+function gate(icon,title,text,withLogout){
+  $('#app').innerHTML=`<div class="land"><div class="lang-top">${I18N.langSwitch()}</div><div>${LOGO(56)}</div><div style="font-size:44px;margin:20px 0 0">${icon}</div><h1>${title}</h1><p>${text}</p>
+  ${withLogout&&MODE==='live'?`<button class="btn" style="background:rgba(255,255,255,.14)" onclick="logout()">${t('logout')}</button>`:''}${MODE==='demo'?`<a class="btn" style="background:rgba(255,255,255,.14)" href="index.html">${t('backToStart')}</a>`:''}</div>`}
+
+// ---------- يومي: أين ومتى ألتقط المال اليوم ----------
+const dayIdx=iso=>new Date(iso+'T12:00:00').getDay();
+function nextDay(days){const T=today();for(let k=1;k<=7;k++){const d=addDays(T,k);if(days.includes(dayIdx(d)))return t('dayNames')[dayIdx(d)]+' '+dfmt(d)}return ''}
+function vToday(){
+  const act=H.links.filter(l=>l.status==='active'&&l.shop.active);
+  if(!act.length)return `<div class="card empty">${t('cpNoLinks')}</div>`;
+  const shops=[...new Map(act.map(l=>[l.shop.id,l.shop])).values()];
+  return shops.map(sh=>{const ls=act.filter(l=>l.shop.id===sh.id),st=ls[0].settings;const isDay=st&&st.days.includes(dayIdx(today()));
+    const how=!st?'':st.queue_mode==='onsite_qr'?t('cpHowQr'):st.queue_mode==='remote'?t('cpHowRemote',hm(st.queue_open_time)):t('cpHowManual');
+    return `<div class="card shopc"><div class="hd"><div class="av" style="background:${colorOf(sh.name)}">${esc(String(sh.name).trim()[0])}</div><div style="flex:1;min-width:0"><b>${esc(sh.name)}</b><div class="mute" style="font-size:12.5px">${esc(sh.city||'')}${sh.phone?' · '+ltr(esc(sh.phone)):''}</div></div>
+      ${st?`<span class="pill ${isDay?'p-grn':'p-gry'}">${isDay?t('cpTodayYes'):t('cpTodayNo')}</span>`:''}</div>
+    ${!st?`<div class="line"><i>🗓️</i><span class="mute">${t('cpNoSettings')}</span></div>`:`
+      <div class="line"><i>🕘</i><span>${t('cpPayAt',ltr(hm(st.payout_start_time)))}${isDay?'':` · <span class="mute">${t('cpNextDay',nextDay(st.days))}</span>`}</span></div>`}
+    ${ls.map(l=>{const m=l.supplier.collection_mode;return `<div class="line"><i>${m==='priority'?'⭐':m==='appointment'?'📆':'🎫'}</i><span><b>${esc(l.supplier.name)}</b> · <span class="num">${da(l.balance)}</span><br><span class="mute" style="font-size:13px">${m==='priority'?t('cpPriority'):m==='appointment'?t('cpAppt'):how}</span></span></div>`}).join('')}</div>`}).join('')
+  +`<p class="mute" style="font-size:12.5px;text-align:center">${t('cpSoon')}</p>`}
+
+// ---------- المحلات: المستحق والكشف ----------
+function vShops(){
+  if(!H.links.length)return `<div class="card empty">${t('cpNoLinks')}</div>`;
+  return H.links.map(l=>{const off=!l.shop.active,blk=l.status!=='active';
+    return `<div class="card"><div style="display:flex;align-items:center;gap:10px"><div class="av" style="background:${colorOf(l.shop.name)}">${esc(String(l.shop.name).trim()[0])}</div><div style="flex:1;min-width:0"><b>${esc(l.shop.name)}</b><div class="mute" style="font-size:12.5px">${t('cpForSup',esc(l.supplier.name))}</div></div></div>
+    ${blk||off?`<div class="line"><i>${blk?'⛔':'⏸️'}</i><span class="mute">${blk?t('cpBlocked'):t('cpShopOff')}</span></div>`:`
+      <div class="hero" style="margin:12px 0 10px"><small>${t('cpDue')}</small><div class="big num">${da(l.balance)}</div>${+l.pending_cheques?`<small>${t('cpPendChq',da(l.pending_cheques))}</small>`:''}</div>
+      <button class="btn ghost" onclick="openStatement('${l.link_id}')">📄 ${t('cpStatement')}</button>`}</div>`}).join('')}
+let sheetEl=null;
+function closeSheet(){if(sheetEl){sheetEl.remove();sheetEl=null}}
+function sheet(title,html){closeSheet();sheetEl=document.createElement('div');sheetEl.className='ov';sheetEl.innerHTML=`<div class="sheet"><div class="hd"><h2>${esc(title)}</h2><button class="ib" onclick="closeSheet()">✕</button></div>${html}</div>`;sheetEl.addEventListener('click',e=>{if(e.target===sheetEl)closeSheet()});document.body.appendChild(sheetEl)}
+async function openStatement(linkId){
+  let D;try{D=await C.statement(linkId)}catch(e){return toast(t('err',e.message))}
+  if(!D)return toast(t('cpBlocked'));
+  const ev=[...D.invoices.map(i=>({...i,t:'i'})),...D.payments.map(p=>({...p,t:'p'}))].sort((a,b)=>a.date.localeCompare(b.date));
+  let run=+D.supplier.opening||0;const rows=ev.map(e=>{run+=(e.t==='p'||e.kind==='return'?-1:1)*e.amount;return [e,run]});
+  sheet(D.supplier.name,`<div class="hero"><small>${esc(D.shop.name)}</small><div class="big num">${da(run)}</div><small>${t('stUpdated',dfmt(String(D.at).slice(0,10)))}</small></div>
+  <div class="card"><b>${t('stAll')}</b>${rows.reverse().map(([e,r])=>{const cr=e.t==='p'||e.kind==='return';return `<div class="row"><div class="dot" style="background:${e.t==='p'?'#FFF4DC':e.kind==='return'?'#EEF2FF':'#E4F5EF'}">${e.t==='p'?(e.method==='cheque'?'🏦':'💸'):e.kind==='return'?'↩️':'📦'}</div>
+    <div style="flex:1;min-width:0"><b style="font-size:13.5px">${e.t==='p'?t('payTitle',meth(e.method)+(e.cheque_no?t('numPrefix')+esc(e.cheque_no):'')):e.kind==='return'?t('pRet',esc(e.ref||'')):t('pInv',esc(e.ref||''))}</b><div class="mute" style="font-size:12px">${dfmt(e.date)}${e.receiver?t('takenBy',esc(e.receiver)):''}${e.cheque_status==='pending'?` · <span class="pill p-amb">${t('stCashOn',dfmt(e.cheque_due))}</span>`:''}</div></div>
+    <div style="text-align:end"><b class="num ${cr?'grn':''}">${nf(e.amount,cr?'−':'+')}</b><div class="mute num" style="font-size:11.5px">${nf(r)}</div></div></div>`}).join('')}
+    ${+D.supplier.opening?`<div class="row"><div class="dot" style="background:#EEF1F0">📒</div><div style="flex:1">${t('openingBal')}</div><b class="num">${nf(D.supplier.opening)}</b></div>`:''}</div>`)}
+
+// ---------- حسابي ----------
+function vMe(){
+  return `<div class="card"><div class="f"><label>${t('cpNameReq')}</label><input id="pn" value="${escA(H.me.name||'')}" maxlength="80"></div>
+  <div class="f"><label>${t('cpCompany')}</label><input id="pc" value="${escA(H.me.company||'')}" maxlength="80"></div>
+  <div class="kv"><span>${t('phone')}</span><b>${ltr(esc(H.me.phone||'—'))}</b></div><div style="height:10px"></div>
+  <button class="btn" onclick="saveMe()">${t('cpSaveProfile')}</button></div>
+  <div class="card" style="display:flex;align-items:center;gap:12px"><b style="flex:1">🌐 ${t('language')}</b>${I18N.langSwitch('lt')}</div>
+  ${MODE==='live'?`<button class="btn ghost" onclick="logout()">🚪 ${t('logout')}</button>`:`<a class="btn ghost" href="index.html">${t('backToStart')}</a>`}`}
+async function saveMe(){const n=$('#pn').value.trim(),c=$('#pc').value.trim();if(!n)return;try{await C.saveProfile(n,c);await reload();toast(t('saved'))}catch(e){toast(t('err',e.message))}}
+
+// ---------- الدعوة + التسجيل ----------
+async function renderInvite(){
+  if(invite===null){try{invite=await C.inviteInfo(token)||{valid:false}}catch(e){invite={valid:false}}}
+  const iv=invite,logged=MODE==='demo'||!!session,already=!!(H&&H.me);
+  $('#app').innerHTML=`<div class="land"><div class="lang-top">${I18N.langSwitch()}</div><div>${LOGO(56)}</div><h1>${t('cpInviteT')}</h1>
+  ${!iv.valid?`<p>${iv.shop_active===false?t('cpInviteOff'):t('cpInviteBad')}</p>${already?`<button class="btn" style="background:rgba(255,255,255,.14)" onclick="invite=false;location.hash='';render()">${t('cpHead')}</button>`:''}`:`
+  <p>${t('cpInviteP',esc(iv.shop),esc(iv.supplier))}</p>
+  <div class="card">${logged?(already?'':`<div class="f"><label>${t('yourName')}</label><input id="an" value="${escA(iv.name||'')}"></div><div class="f"><label>${t('cpCompany')}</label><input id="ac"></div>`):`
+    <div class="seg">${[['signup',t('cpSignup')],['login',t('cpLogin')]].map(([k,l])=>`<button class="${authTab===k?'on':''}" onclick="authTab='${k}';renderInvite()">${l}</button>`).join('')}</div>
+    ${authTab==='signup'?`<div class="f"><label>${t('yourName')}</label><input id="an" value="${escA(iv.name||'')}"></div><div class="f"><label>${t('cpCompany')}</label><input id="ac"></div>`:''}
+    <div class="f"><label>${t('phone')}</label><input id="ap" inputmode="tel" dir="ltr" value="${escA(iv.phone||'')}" placeholder="0661 23 45 67"></div>
+    <div class="f"><label>${t('pw')}</label><input id="aw" type="password" minlength="6" placeholder="${t('pwPh')}"></div>`}
+    <button class="btn" id="ago">${t('cpAccept')}</button></div>`}</div>`;
+  const go=$('#ago');if(go)go.onclick=acceptFlow}
+const toEmail=v=>{v=v.trim();if(v.includes('@'))return v.toLowerCase();return v.replace(/\D/g,'').replace(/^213/,'0')+'@khlass.app'};
+async function acceptFlow(){const btn=$('#ago');btn.disabled=true;const v=id=>{const e=$('#'+id);return e?e.value.trim():''};
+  try{
+    if(MODE==='live'&&!session){const email=toEmail(v('ap')),pw=v('aw');
+      if(authTab==='signup'){let {data,error}=await sb.auth.signUp({email,password:pw,options:{data:{full_name:v('an')}}});
+        if(error&&/already/i.test(error.message))({data,error}=await sb.auth.signInWithPassword({email,password:pw}));if(error)throw error;session=data.session;if(!session)throw new Error(t('errConfirm'))}
+      else{const {data,error}=await sb.auth.signInWithPassword({email,password:pw});if(error)throw new Error(/Invalid login/.test(error.message)?t('errLogin'):error.message);session=data.session}
+      await regDevice();if(devBlocked)return render()}
+    await C.accept(token,v('an'),v('ap'),v('ac'));
+    invite=false;history.replaceState(null,'',location.pathname+location.search);toast(t('cpAccepted'));tab='shops';await reload()}
+  catch(e){btn.disabled=false;toast(/member account/.test(e.message)?t('cpMemberAcc'):/bad invite/.test(e.message)?t('cpInviteBad'):/shop inactive/.test(e.message)?t('cpInviteOff'):e.message)}}
+function renderAuth(){
+  $('#app').innerHTML=`<div class="land"><div class="lang-top">${I18N.langSwitch()}</div><div>${LOGO(56)}</div><h1>${t('cpHead')}</h1><p>${t('cpNoInvite')}</p>
+  <form class="card" id="lf"><div class="f"><label>${t('phone')}</label><input name="phone" required inputmode="tel" dir="ltr"></div><div class="f"><label>${t('pw')}</label><input name="pw" type="password" required></div><button class="btn">${t('btnLogin')}</button></form></div>`;
+  $('#lf').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));const {data,error}=await sb.auth.signInWithPassword({email:toEmail(f.phone),password:f.pw});
+    if(error)return toast(/Invalid login/.test(error.message)?t('errLogin'):error.message);session=data.session;await regDevice();await reload()}}
+async function regDevice(){if(MODE!=='live'||!session)return;try{const {data,error}=await sb.rpc('register_device',{p_device:DEVICE_ID,p_label:deviceLabel()});if(!error)devBlocked=data==='limit'}catch(e){}}
+async function logout(){await sb.auth.signOut();session=null;H=null;render()}
+addEventListener('storage',e=>{if(MODE==='demo'&&e.key==='kh_demo')reload()});
+(async()=>{
+  if(MODE==='live'){sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true},global:{headers:{'x-device-id':DEVICE_ID}}});
+    const {data}=await sb.auth.getSession();session=data.session;if(session)await regDevice()}
+  if(MODE==='demo'||session)await reload();else render()})();
+</script>
+</body>
+</html>
