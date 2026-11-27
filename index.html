@@ -11,6 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="i18n.js"></script>
+<script src="day.js"></script>
 <style>
 :root{--bg:#F3F5F4;--card:#fff;--ink:#0E1A24;--mute:#66737F;--line:#E4E9E7;--pri:#0B7A5E;--pri2:#0FA37A;--deep:#0B3D33;--gold:#F2B33D;--red:#E5484D;--amber:#E88A0C;--blue:#3E63DD;--r:18px;--sh:0 1px 2px rgba(14,26,36,.05),0 6px 20px rgba(14,26,36,.06)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -70,6 +71,9 @@ html[dir=ltr] .flip{transform:scaleX(-1)}
 .lsw button[lang=ar]{font-family:"IBM Plex Sans Arabic",sans-serif}
 .lsw button.on{background:#fff;color:var(--deep)}
 .lsw.lt{background:#E8ECEA}.lsw.lt button{color:var(--mute)}.lsw.lt button.on{color:var(--ink);box-shadow:var(--sh)}
+.cut{margin:4px 0;padding:6px 0;border-top:2px dashed var(--red);color:var(--red);font-size:12.5px;font-weight:600;text-align:center}
+.bar{height:8px;border-radius:99px;background:rgba(255,255,255,.18);overflow:hidden;margin:12px 0 2px;position:relative;z-index:1}.bar i{display:block;height:100%;background:var(--gold);border-radius:99px}
+.desk{border:2px solid var(--gold);background:#FFFBEF}
 .opt{display:block;border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:8px;cursor:pointer;background:#fff}.opt.on{border-color:var(--pri);background:#F1FAF6}.opt input{display:none}.opt b{display:block;font-size:14px}.opt span{font-size:12.5px;color:var(--mute)}
 .lang-top{position:absolute;top:calc(16px + env(safe-area-inset-top));inset-inline-end:16px}
 .ov{position:fixed;inset:0;background:rgba(10,20,25,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center;animation:fi .18s}
@@ -213,8 +217,18 @@ function seedDemo(){
   Object.assign(D.suppliers.find(s=>s.id==='s1'),{collection_mode:'priority',priority_rank:1});
   D.suppliers.find(s=>s.id==='s0').collection_mode='appointment';
   Object.assign(D,demoCollectors(dm));
+  demoDay(D);
   return D;
 }
+// phase 3 demo: today is a collection day; 3 collectors already took numbers remotely + one appointment (budget not set yet)
+function demoDay(D){const T=today(),w=new Date(T+'T12:00:00').getDay(),st=D.settings;
+  if(!st.days.includes(w))st.days=[...st.days,w].sort();
+  st.queue_mode='remote';
+  if(!st.appointment_windows.some(x=>+x.day===w))st.appointment_windows.push({day:w,from:'10:00',to:'12:00'});
+  const d={id:'demo-day-'+T,shop_id:'demo-shop',date:T,budget:null,queue_limit:st.daily_queue_limit,status:'planned',day_token:'demo'+uid().replace(/-/g,'').slice(0,20),opened_at:null,closed_at:null,created_at:T+'T07:00:00Z'};
+  const tk=(n,sid,cid,kind,at)=>({id:uid(),day_id:d.id,shop_id:'demo-shop',supplier_id:sid,collector_id:cid,number:n,kind,status:'waiting',requested_amount:null,paid_amount:null,payment_id:null,carry_over:false,note:null,joined_at:T+'T'+at+':00'});
+  D.days=[d];D.tickets=[tk(1,'s4','c1','queue','07:02'),tk(2,'s2','c3','queue','07:05'),tk(3,'s1','c2','priority','07:20')];
+  const s=new Date(T+'T11:00:00');D.appts=[{id:uid(),shop_id:'demo-shop',supplier_id:'s0',collector_id:'c1',starts_at:s.toISOString(),ends_at:new Date(+s+st.slot_minutes*6e4).toISOString(),status:'booked',paid_amount:null,created_at:T+'T06:30:00Z'}]}
 const demoDm=()=>(m=>s=>m[s]||s)(I18N.demoMap('ar',I18N.lang));
 function demoSettings(){return {shop_id:'demo-shop',days:[0,2,4],queue_mode:'manual',queue_open_time:'07:00',payout_start_time:'09:00',daily_queue_limit:10,carry_over:'priority_next_day',slot_minutes:15,
   appointment_windows:[{day:2,from:'10:00',to:'12:00'}],max_appointments_per_day:8,notify_before:2,gps_check:false,gps_lat:null,gps_lng:null}}
@@ -252,6 +266,7 @@ const B={
       if(!S.shop.status)Object.assign(S.shop,{status:'active',plan:'monthly',subscription_until:addDays(today(),30)});   // demo saved before phase 1
       if(!D.devices)S.devices=demoDevices();
       if(!D.settings)Object.assign(S,{settings:demoSettings()},demoCollectors(demoDm()));   // demo saved before phase 2
+      if(!D.days)demoDay(S);                                                               // demo saved before phase 3
       demoRegisterDevice();B.save();
       return}
     const {data:m}=await sb.from('members').select('*');S.members=m||[];S.me=S.members.find(x=>x.user_id===me_id)||null;
@@ -264,8 +279,27 @@ const B={
     S.settings=cs.error?null:cs.data;
     S.links=cl.error?[]:(cl.data||[]).map(({collectors,...l})=>l);
     S.collectors=cl.error?[]:[...new Map((cl.data||[]).filter(l=>l.collectors).map(l=>[l.collectors.id,l.collectors])).values()];
+    await B.loadDay();
   },
-  save(){if(MODE==='demo'){const {shop,me,members,suppliers,invoices,payments,acks,lang,devices,settings,collectors,links,invites}=S;if(!LS.set('kh_demo',{shop,me,members,suppliers,invoices,payments,acks,lang,devices,settings,collectors,links,invites}))toast(t('storageFull'))}},
+  // phase 3 (4_collection_day.sql): today's collection day, its tickets, and appointments from today on
+  async loadDay(){
+    if(MODE==='demo')return;const T=today();
+    const {data:ds,error}=await sb.from('collection_days').select('*').eq('date',T);
+    if(error){S.days=[];S.tickets=[];S.appts=[];return}
+    S.days=ds||[];const d=S.days[0];
+    S.tickets=d?((await sb.from('queue_tickets').select('*').eq('day_id',d.id).order('number')).data||[]):[];
+    S.appts=(await sb.from('appointments').select('*').gte('starts_at',new Date(T+'T00:00:00').toISOString()).order('starts_at')).data||[]},
+  // collection-day actions: demo = same rules in day.js, live = database functions
+  day:{
+    async run(demoFn,rpc,args){if(MODE==='demo'){const r=demoFn();B.save();return r}const {data,error}=await sb.rpc(rpc,args);if(error)throw error;await B.loadDay();return data},
+    prepare(){return B.day.run(()=>KhDay.demo.prepare(S,today()),'day_prepare',{p_date:today()})},
+    set(id,budget,limit){return B.day.run(()=>KhDay.demo.set(S,id,budget,limit),'day_set',{p_day:id,p_budget:budget,p_limit:limit})},
+    add(day,sid,cid,amount){return B.day.run(()=>KhDay.demo.ticketAdd(S,day,sid,cid,amount,null,S.me.user_id),'ticket_add',{p_day:day,p_supplier:sid,p_collector:cid||null,p_amount:amount||null})},
+    setT(id,st,paid=null,pay=null){return B.day.run(()=>KhDay.demo.ticketSet(S,id,st,paid,pay),'ticket_set',{p_ticket:id,p_status:st,p_paid:paid,p_payment:pay})},
+    setA(id,st,paid=null,pay=null){return B.day.run(()=>KhDay.demo.apptSet(S,id,st,paid,pay),'appt_set',{p_appt:id,p_status:st,p_paid:paid,p_payment:pay})},
+    close(id,carry){return B.day.run(()=>KhDay.demo.close(S,id,carry),'day_close',{p_day:id,p_carry:carry??null})}
+  },
+  save(){if(MODE==='demo'){const {shop,me,members,suppliers,invoices,payments,acks,lang,devices,settings,collectors,links,invites,days,tickets,appts}=S;if(!LS.set('kh_demo',{shop,me,members,suppliers,invoices,payments,acks,lang,devices,settings,collectors,links,invites,days,tickets,appts}))toast(t('storageFull'))}},
   async saveSettings(row){
     if(MODE==='demo'){S.settings={...row,shop_id:'demo-shop'};B.save();return S.settings}
     const {data,error}=await sb.from('collection_settings').upsert({...row,shop_id:S.shop.id}).select().single();if(error)throw error;S.settings=data;return data},
@@ -353,7 +387,7 @@ function switchLang(l){
 
 // ======================= التوجيه والعرض =======================
 let route=location.hash.slice(1)||'home';
-let keepTab=false;addEventListener('hashchange',()=>{const nr=location.hash.slice(1)||'home';if(nr.startsWith('sup/')&&nr!==route&&!keepTab)supTab='led';keepTab=false;if(nr==='audit')vAudit.rows=null;if(nr==='team')vTeam.devs=null;if(nr==='collect')vCollect.d=null;route=nr;render();scrollTo(0,0)});
+let keepTab=false;addEventListener('hashchange',()=>{const nr=location.hash.slice(1)||'home';if(nr.startsWith('sup/')&&nr!==route&&!keepTab)supTab='led';keepTab=false;if(nr==='audit')vAudit.rows=null;if(nr==='team')vTeam.devs=null;if(nr==='collect')vCollect.d=null;if(nr==='today')vToday.prep=false;route=nr;render();scrollTo(0,0)});
 function go(r){location.hash=r}
 function render(){
   const app=$('#app');
@@ -374,6 +408,7 @@ function render(){
   else if(r==='team')body=vTeam();
   else if(r==='audit')body=vAudit();
   else if(r==='collect')body=vCollect();
+  else if(r==='today')body=vToday();
   else body=vHome();
   const tab=r==='sup'?'sups':['home','sups','cheques','more'].includes(r)?r:'more';
   app.innerHTML=(MODE==='demo'?`<div class="demo-ribbon" onclick="exitDemo()">${t('demoRibbon')}</div>`:'')+subBanner()+body+`
@@ -404,6 +439,7 @@ function vHome(){
   <div class="hero"><div class="lbl">${t('totalOwed')}</div><div class="big num">${da(c.total)}</div>
    <div class="row"><div><span>${t('purchasesOf',MONTHS()[new Date().getMonth()])}</span><b class="num">${da(c.monthIn)}</b></div><div><span>${t('paidThisMonth')}</span><b class="num">${da(c.monthOut)}</b></div></div></div>
   ${al.join('')}
+  ${homeDayCard()}
   <div class="grid2"><div class="kpi"><span>${t('need7')}</span><b class="num">${da(c.plan7)}</b></div><div class="kpi"><span>${t('need30')}</span><b class="num">${da(c.plan30)}</b></div></div>
   <div class="sec"><h3>${t('buysPays')}</h3><a onclick="go('stats')">${t('allStats')}</a></div>
   <div class="card">${chartMonths(c.months)}</div>
@@ -500,7 +536,7 @@ function vStats(){
 
 // ---------- المزيد / الفريق / السجل ----------
 function vMore(){
-  const L=[['📊',t('mStats'),"go('stats')"],['🎙️',t('voiceInput'),"voiceAdd()"],['👥',t('mTeam'),"go('team')"],isOwner()?['⚙️',t('mCollect'),"go('collect')"]:null,isOwner()?['🧾',t('mAudit'),"go('audit')"]:null,['➕',t('newSup'),"supForm()"],['⬇️',t('mExport'),"exportCsv()"],['📲',t('mInstall'),"installApp()"],
+  const L=[S.settings?['📅',t('mToday'),"go('today')"]:null,['📊',t('mStats'),"go('stats')"],['🎙️',t('voiceInput'),"voiceAdd()"],['👥',t('mTeam'),"go('team')"],isOwner()?['⚙️',t('mCollect'),"go('collect')"]:null,isOwner()?['🧾',t('mAudit'),"go('audit')"]:null,['➕',t('newSup'),"supForm()"],['⬇️',t('mExport'),"exportCsv()"],['📲',t('mInstall'),"installApp()"],
     MODE==='demo'?['🔄',t('mReset'),"resetDemo()"]:null,MODE==='demo'?['🚀',t('mStartReal'),"exitDemo()"]:['🚪',t('logout'),"logout()"]].filter(Boolean);
   return topBar(t('more'),S.shop?S.shop.name:'')+`<div class="wrap">
   <div class="card" style="display:flex;gap:12px;align-items:center"><div class="av" style="background:var(--deep)">${esc((S.me.name||t('ownerDef'))[0])}</div><div style="flex:1;min-width:0"><b>${esc(S.me.name||'')}</b><div class="mute" style="font-size:12.5px">${isOwner()?t('roleOwnerFull'):t('roleCashierLim')}</div></div></div>
@@ -582,6 +618,122 @@ async function saveCollect(){if(!guard())return;const d=vCollect.d;
     slot_minutes:cl(d.slot_minutes,5,120),appointment_windows:d.appointment_windows.map(w=>({day:+w.day,from:hm(w.from),to:hm(w.to)})),max_appointments_per_day:cl(d.max_appointments_per_day,0,200),
     notify_before:cl(d.notify_before,0,20),gps_check:!!d.gps_check,gps_lat:d.gps_lat??null,gps_lng:d.gps_lng??null};
   try{await B.saveSettings(row);vCollect.d=null;render();toast(t('csSaved'))}catch(e){toast(t('err',e.message))}}
+
+// ---------- تحصيل اليوم (المالك والكاشير) ----------
+// order: priority → appointments at their time → queue. The budget line shows who will be paid today (same rule as the database).
+const todayDay=()=>(S.days||[]).find(d=>d.date===today())||null;
+const wdOf=iso=>new Date(iso+'T12:00:00').getDay();
+const isCollectDay=()=>!!S.settings&&S.settings.days.includes(wdOf(today()));
+function nextCollectDay(){const st=S.settings;if(!st||!st.days.length)return '—';for(let k=1;k<=7;k++){const d=addDays(today(),k);if(st.days.includes(wdOf(d)))return t('dayNames')[wdOf(d)]+' '+dfmt(d)}return '—'}
+const dayBoard=d=>KhDay.board({day:d,tickets:S.tickets||[],appts:S.appts||[],bal:id=>C.sup[id]?C.sup[id].bal:0,rank:id=>(S.suppliers.find(s=>s.id===id)||{}).priority_rank||0});
+const colName=x=>x.collector_id?(colOf(x.collector_id).name||''):'';
+const fitPill=f=>f?`<span class="pill ${f==='yes'?'p-grn':f==='partial'?'p-amb':'p-red'}">${t('dqFit')[f]}</span>`:'';
+const hhmmOf=ts=>KhDay.hhmm(new Date(ts));
+function dqErr(e){const k=KhDay.errKey(e&&e.message);toast(k?t(k):t('err',e&&e.message))}
+function homeDayCard(){
+  const d=todayDay();if(!S.settings||(!d&&!isCollectDay()))return '';
+  let sub=t('dqHomeNo');
+  if(d&&d.status==='closed')sub=t('dqClosedBanner');
+  else if(d&&d.budget!=null){const b=dayBoard(d);sub=t('dqHomeS',b.rows.length,da(Math.max(0,b.remaining)))}
+  return `<div class="card" style="display:flex;align-items:center;gap:12px;cursor:pointer;padding:12px 16px" onclick="go('today')"><div class="av" style="background:#E4F5EF;font-size:20px">📅</div><div style="flex:1;min-width:0"><b>${t('mToday')}</b><div class="mute" style="font-size:12.5px">${sub}</div></div><span class="mute">${fwd()}</span></div>`}
+function vToday(){
+  const T=today(),head=topBar(t('mToday'),t('dayNames')[wdOf(T)]+' '+dfmt(T),true);
+  if(!S.settings)return head+`<div class="wrap"><div class="card empty"><i>⚙️</i>${t('dqNoSettings')}${isOwner()?`<div style="height:12px"></div><button class="btn w" onclick="go('collect')">${t('mCollect')}</button>`:''}</div></div>`;
+  const st=S.settings,d=todayDay(),w=writable();
+  // a collection day is prepared as soon as the screen opens (it creates today's door QR code)
+  if(!d&&w&&isCollectDay()&&!vToday.prep){vToday.prep=true;afterRender.push(()=>B.day.prepare().then(render).catch(dqErr))}
+  const closed=d&&d.status==='closed',b=d?dayBoard(d):null;
+  const notDay=!isCollectDay()?`<div class="alert a-amb" style="cursor:default"><div class="ic">🗓️</div><div><b>${t('dqNotDay')}</b><span>${t('dqNextDay',nextCollectDay())}${!d?' · '+t('dqOpenAnyway'):''}</span></div></div>`:'';
+  const openCard=!d||d.budget==null?`<div class="card"><b>${t('dqOpenT')}</b><p class="mute" style="font-size:13px;margin:6px 0 12px;line-height:1.7">${d&&(S.tickets||[]).some(x=>x.day_id===d.id)?t('dqPlannedHint'):t('dqOpenP')}</p>
+    <div class="grid2"><div class="f"><label>${t('dqBudget',t('cur'))}</label><input id="dqb" type="number" inputmode="numeric" min="0" placeholder="0"></div><div class="f"><label>${t('dqLimit')}</label><input id="dql" type="number" inputmode="numeric" min="1" max="200" value="${d?d.queue_limit:st.daily_queue_limit}"></div></div>
+    <button class="btn w" onclick="openDay()" ${w?'':'disabled'}>${t('dqOpenBtn')}</button></div>`:'';
+  const hero=b&&b.known?`<div class="hero"><div class="lbl">${t('dqLeftL')}</div><div class="big num" style="margin-bottom:6px">${da(Math.max(0,b.remaining))}</div>
+    ${b.prioRes||b.apptRes?`<div style="font-size:12px;opacity:.85;position:relative;z-index:1">${[b.prioRes?t('dqResPrio',nf(b.prioRes)):'',b.apptRes?t('dqResAppt',nf(b.apptRes)):''].filter(Boolean).join(' · ')}</div>`:''}
+    <div class="bar"><i style="width:${Math.min(100,b.budget?b.paid/b.budget*100:0)}%"></i></div>
+    <div class="row" style="margin-top:10px"><div><span>${t('dqBudgetL')}</span><b class="num">${da(b.budget)}</b></div><div><span>${t('dqPaidL')}</span><b class="num">${da(b.paid)}</b></div></div>
+    ${!closed&&w?`<button class="chip" style="position:absolute;top:16px;inset-inline-end:16px;z-index:2;background:rgba(255,255,255,.15);color:#fff;border-color:transparent" onclick="editDay()">${t('dqEdit')}</button>`:''}</div>`:'';
+  if(!d)return head+`<div class="wrap">${notDay}${openCard}</div>`;
+  const qn=(S.tickets||[]).filter(x=>x.day_id===d.id&&x.kind==='queue'&&x.status!=='cancelled').length;
+  const mode=st.queue_mode==='onsite_qr'?t('dqModeQr'):st.queue_mode==='remote'?t('dqModeRemote',ltr(hm(st.queue_open_time))):t('dqModeManual');
+  const modeCard=closed?'':`<div class="card" style="display:flex;align-items:center;gap:10px;padding:12px 16px"><div style="flex:1;min-width:0"><b style="font-size:14px">${mode}</b><div class="mute" style="font-size:12.5px">${t('dqQueueN',nf(qn),nf(d.queue_limit))} · ${t('cpPayAt',ltr(hm(st.payout_start_time)))}</div></div>${st.queue_mode==='onsite_qr'?`<button class="chip" onclick="showQr()">▦ ${t('dqShowQr')}</button>`:''}</div>`;
+  const tap=id=>closed?'':`onclick="ticketSheet('${id}')"`;
+  const row=r=>{const x=r.t;return `<div class="it" ${tap(x.id)}><div class="av" style="background:${x.status==='called'?'var(--gold)':x.kind==='priority'?'#7C3AED':'var(--deep)'};font-size:15px">${x.number}</div><div class="mid"><b>${esc(supName(x.supplier_id))}</b><span>${esc(colName(x)||t('dqNoCol'))}${x.carry_over?` · <span class="pill p-blu">${t('dqCarry')}</span>`:''}${x.status==='called'?` · <span class="pill p-amb">${t('dqSt').called}</span>`:''}</span></div><div class="end"><b class="num">${da(r.expected)}</b>${fitPill(r.fits)}</div></div>`};
+  const prio=b.rows.filter(r=>r.t.kind==='priority'),queue=b.rows.filter(r=>r.t.kind==='queue');
+  let qHtml='',cutDone=!b.known;
+  queue.forEach((r,i)=>{if(!cutDone&&r.fits!=='yes'){qHtml+=`<div class="cut">${i?t('dqCut'):t('dqCutNone')}</div>`;cutDone=true}qHtml+=row(r)});
+  const appts=[...b.appts].sort((a,c)=>a.starts_at.localeCompare(c.starts_at));
+  const apRow=a=>`<div class="it" ${a.status==='booked'&&!closed?`onclick="apptSheet('${a.id}')"`:''}><div class="av" style="background:#0E7490;font-size:12px">${hhmmOf(a.starts_at)}</div><div class="mid"><b>${esc(supName(a.supplier_id))}</b><span>${esc(a.collector_id?colOf(a.collector_id).name||'':t('dqNoCol'))}</span></div><div class="end">${a.status==='booked'?`<b class="num">${da(Math.max(0,C.sup[a.supplier_id]?C.sup[a.supplier_id].bal:0))}</b>`:a.status==='done'?`<b class="num grn">${da(a.paid_amount)}</b>`:''}<span class="pill ${a.status==='done'?'p-grn':a.status==='booked'?'p-blu':'p-gry'}">${t('dqApSt')[a.status]||a.status}</span></div></div>`;
+  const done=(S.tickets||[]).filter(x=>x.day_id===d.id&&!KhDay.ACTIVE.includes(x.status)).sort((a,c)=>String(c.served_at||c.joined_at).localeCompare(String(a.served_at||a.joined_at)));
+  const doneRow=x=>`<div class="it" ${!closed&&['skipped','no_money','no_show'].includes(x.status)?`onclick="ticketSheet('${x.id}')"`:'style="cursor:default"'}><div class="av" style="background:#EEF1F0;color:var(--mute);font-size:15px">${x.number}</div><div class="mid"><b>${esc(supName(x.supplier_id))}</b><span>${esc(colName(x)||t('dqNoCol'))}</span></div><div class="end">${x.status==='served'?`<b class="num grn">${da(x.paid_amount)}</b>`:''}<span class="pill ${x.status==='served'?'p-grn':x.status==='no_money'?'p-red':'p-gry'}">${t('dqSt')[x.status]}</span></div></div>`;
+  const desk=b.rows.filter(r=>r.t.status==='called');
+  const sug=closed?[]:S.suppliers.filter(s=>!s.archived&&s.collection_mode==='priority'&&C.sup[s.id].bal>0&&!(S.tickets||[]).some(x=>x.day_id===d.id&&x.supplier_id===s.id&&x.status!=='cancelled'));
+  return head+`<div class="wrap">${notDay}
+  ${closed?`<div class="alert a-blu" style="cursor:default"><div class="ic">🔒</div><div><b>${t('dqClosedBanner')}</b><span>${d.closed_at?tfmt(d.closed_at):''}</span></div></div>`:''}
+  ${hero}${openCard}${modeCard}
+  ${desk.map(r=>`<div class="card desk list" style="padding:6px 16px"><div class="mute" style="font-size:12px;padding-top:6px">${t('dqAtDesk')}</div>${row(r)}</div>`).join('')}
+  ${!closed&&b.rows.some(r=>r.t.status==='waiting')?`<button class="btn w" style="margin-bottom:12px" onclick="callNext()" ${w?'':'disabled'}>${t('dqCallNext')}</button>`:''}
+  ${prio.length?`<div class="sec"><h3>${t('dqSecPrio')}</h3></div><div class="card list">${prio.map(row).join('')}</div>`:''}
+  ${appts.length?`<div class="sec"><h3>${t('dqSecAppt')}</h3></div><div class="card list">${appts.map(apRow).join('')}</div>`:''}
+  <div class="sec"><h3>${t('dqSecQueue')}</h3>${!closed&&w?`<a onclick="addTicket()">${t('dqAdd')}</a>`:''}</div>
+  <div class="card list">${qHtml||`<div class="empty"><i>🎫</i>${t('dqNoneWaiting')}</div>`}</div>
+  ${sug.length&&w?`<div class="card"><b style="font-size:14px">${t('dqPrioSug')}</b>${sug.map(s=>`<div class="kv" style="align-items:center"><span>⭐ ${esc(s.name)} · <span class="num">${da(C.sup[s.id].bal)}</span></span><button class="chip" onclick="addTicket('${s.id}')">${t('dqPrioAdd')}</button></div>`).join('')}</div>`:''}
+  ${done.length?`<div class="sec"><h3>${t('dqSecDone')}</h3></div><div class="card list">${done.map(doneRow).join('')}</div>`:''}
+  ${!closed&&w&&d.budget!=null?`<button class="btn ghost w" style="color:var(--red);margin-top:4px" onclick="closeDay()">🔒 ${t('dqClose')}</button>`:''}
+  </div>`}
+async function openDay(){if(!guard())return;const bv=$('#dqb').value,lv=$('#dql').value;if(bv===''||+bv<0)return toast(t('dqBudget',t('cur')));
+  try{let d=todayDay();if(!d){await B.day.prepare();d=todayDay()}await B.day.set(d.id,+bv,lv?Math.min(200,Math.max(1,Math.round(+lv))):null);render()}catch(e){dqErr(e)}}
+function editDay(){if(!guard())return;const d=todayDay();
+  const b=sheet(t('dqEditT'),`<div class="f"><label>${t('dqBudget',t('cur'))}</label><input class="big" id="eb" type="number" inputmode="numeric" min="0" value="${d.budget??''}"></div>
+  <div class="f"><label>${t('dqLimit')}</label><input id="el" type="number" inputmode="numeric" min="1" max="200" value="${d.queue_limit}"></div><button class="btn w" id="es">${t('save')}</button>`);
+  b.querySelector('#es').onclick=async()=>{const bv=b.querySelector('#eb').value,lv=b.querySelector('#el').value;if(bv===''||+bv<0)return;
+    try{await B.day.set(d.id,+bv,Math.min(200,Math.max(1,Math.round(+lv||d.queue_limit))));closeSheetThen(render);toast(t('dqUpdated'))}catch(e){dqErr(e)}}}
+async function callNext(){if(!guard())return;const d=todayDay();const r=dayBoard(d).rows.find(x=>x.t.status==='waiting');if(!r)return toast(t('dqNoneWaiting'));
+  try{await B.day.setT(r.t.id,'called');render();toast(t('dqCalledT',r.t.number))}catch(e){dqErr(e)}}
+function ticketSheet(id){const x=(S.tickets||[]).find(v=>v.id===id),d=todayDay();if(!x||!d||d.status==='closed')return;
+  const r=dayBoard(d).rows.find(v=>v.t.id===id),c=x.collector_id?colOf(x.collector_id):null,act=KhDay.ACTIVE.includes(x.status);
+  const b=sheet('#'+x.number+' · '+supName(x.supplier_id),`<div class="card"><div class="kv"><span>${t('dqCollector')}</span><b>${c?esc(c.name||'—')+(c.phone?' · '+ltr(esc(c.phone)):''):t('dqNoCol')}</b></div>
+   <div class="kv"><span>${t('dqExpected')}</span><b class="num">${da(r?r.expected:Math.max(0,C.sup[x.supplier_id].bal))}</b></div>
+   ${r&&r.fits?`<div class="kv" style="align-items:center"><span>${t('dqGive')}</span><b><span class="num">${da(r.give)}</span> ${fitPill(r.fits)}</b></div>`:''}
+   <div class="kv"><span>${t('dqStatusL')}</span><b>${t('dqSt')[x.status]}${x.carry_over?' · '+t('dqCarry'):''}</b></div></div>
+  ${act?`${x.status==='waiting'?`<button class="btn w" data-a="called">${t('dqCall')}</button><div style="height:8px"></div>`:''}<button class="btn w" style="background:var(--deep)" data-a="pay">${t('dqPay')}</button>
+   <div class="chips" style="margin-top:12px;justify-content:center"><button class="chip" data-a="skipped">${t('dqSkip')}</button><button class="chip" data-a="no_show">${t('dqNoShow')}</button><button class="chip" data-a="no_money">${t('dqNoMoney')}</button><button class="chip" data-a="cancelled">${t('dqCancel')}</button></div>`
+  :`<button class="btn ghost w" data-a="waiting">${t('dqRestore')}</button>`}`);
+  b.querySelectorAll('[data-a]').forEach(el=>el.onclick=async()=>{if(!guard())return;const a=el.dataset.a;
+    if(a==='pay')return closeSheetThen(()=>{const g=r?(r.fits==='partial'?r.give:r.expected):0;payForm(x.supplier_id,{amount:g>0?Math.round(g*100)/100:'',receiver_name:colName(x),onSaved:p=>B.day.setT(id,'served',+p.amount,p.id)})});
+    try{await B.day.setT(id,a);closeSheetThen(render);toast(a==='called'?t('dqCalledT',x.number):t('dqUpdated'))}catch(e){dqErr(e)}})}
+function apptSheet(id){const a=(S.appts||[]).find(v=>v.id===id);if(!a||a.status!=='booked')return;const c=a.collector_id?colOf(a.collector_id):null,due=Math.max(0,C.sup[a.supplier_id].bal);
+  const b=sheet(hhmmOf(a.starts_at)+' · '+supName(a.supplier_id),`<div class="card"><div class="kv"><span>${t('dqCollector')}</span><b>${c?esc(c.name||'—')+(c.phone?' · '+ltr(esc(c.phone)):''):t('dqNoCol')}</b></div><div class="kv"><span>${t('dqExpected')}</span><b class="num">${da(due)}</b></div></div>
+  <button class="btn w" style="background:var(--deep)" data-a="pay">${t('dqPay')}</button><div class="chips" style="margin-top:12px;justify-content:center"><button class="chip" data-a="no_show">${t('dqNoShow')}</button><button class="chip" data-a="cancelled">${t('dqCancel')}</button></div>`);
+  b.querySelectorAll('[data-a]').forEach(el=>el.onclick=async()=>{if(!guard())return;const k=el.dataset.a;
+    if(k==='pay')return closeSheetThen(()=>payForm(a.supplier_id,{amount:due>0?Math.round(due*100)/100:'',receiver_name:c?c.name:'',onSaved:p=>B.day.setA(id,'done',+p.amount,p.id)}));
+    try{await B.day.setA(id,k);closeSheetThen(render);toast(t('dqUpdated'))}catch(e){dqErr(e)}})}
+function addTicket(pre){if(!guard())return;const d=todayDay();if(!d)return;
+  const b=sheet(t('dqAddT'),`<div class="f"><label>${t('fSup')}</label><select id="ts"><option value="">${t('choose')}</option>${supOptions(pre)}</select></div>
+  <div class="f"><label>${t('dqCollector')}</label><select id="tc"></select></div>
+  <div class="f"><label>${t('dqAmount')}</label><input id="ta" type="number" inputmode="numeric" min="0" placeholder="${t('optional')}"><div class="mute" style="font-size:12px;margin-top:4px">${t('dqAmountHint')}</div></div>
+  <button class="btn w" id="tgo">${t('dqAddBtn')}</button>`);
+  const S_=b.querySelector('#ts'),Cc=b.querySelector('#tc');
+  const fill=()=>{const ls=(S.links||[]).filter(l=>l.supplier_id===S_.value&&l.status==='active');Cc.innerHTML=ls.map(l=>`<option value="${l.collector_id}">${esc(colOf(l.collector_id).name||'—')}</option>`).join('')+`<option value="">${t('dqNoCol')}</option>`};
+  S_.onchange=fill;fill();
+  b.querySelector('#tgo').onclick=async()=>{if(!S_.value)return toast(t('choose'));const amt=+b.querySelector('#ta').value||null;
+    try{const r=await B.day.add(d.id,S_.value,Cc.value||null,amt);closeSheetThen(render);toast(t('dqAddedT',r.number))}catch(e){dqErr(e)}}}
+function closeDay(){if(!guard())return;const d=todayDay(),n=dayBoard(d).rows.length,m=(S.settings&&S.settings.carry_over)||'priority_next_day';
+  const b=sheet(t('dqCloseT'),`<p style="line-height:1.8;margin-top:0">${t('dqCloseP',n)}</p><p style="line-height:1.8"><b>${t('dqCloseRule')[m]}</b></p>
+  ${m==='ask'&&n?`<button class="btn w" data-c="1">${t('dqCloseYes')}</button><div style="height:8px"></div><button class="btn ghost w" data-c="0">${t('dqCloseNo')}</button>`:`<button class="btn dang w" data-c="">${t('dqCloseBtn')}</button>`}`);
+  b.querySelectorAll('[data-c]').forEach(el=>el.onclick=async()=>{const c=el.dataset.c===''?(m==='ask'?false:null):el.dataset.c==='1';
+    try{await B.day.close(d.id,c);closeSheetThen(render);toast(t('dqClosedT'))}catch(e){dqErr(e)}})}
+// door QR code of the day: opens collector.html#q=<today's token> (the token changes every day)
+const qrLink=d=>location.href.split('#')[0].replace(/[^/]*$/,'')+'collector.html'+(MODE==='demo'?'?demo':'')+'#q='+d.day_token;
+function loadQrLib(){return window.qrcode?Promise.resolve():new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js';s.onload=ok;s.onerror=ko;document.head.appendChild(s)})}
+function qrSvg(text,cell=6){const q=qrcode(0,'M');q.addData(text);q.make();return q.createSvgTag({cellSize:cell,margin:2,scalable:true})}
+async function showQr(){const d=todayDay();if(!d)return;try{await loadQrLib()}catch(e){return toast(t('loadFail',''))}
+  const link=qrLink(d);
+  sheet(t('dqQrT'),`<div class="card" style="text-align:center"><div style="max-width:260px;margin:0 auto">${qrSvg(link)}</div><b style="display:block;margin-top:8px">${esc(S.shop.name)}</b><div class="mute" style="font-size:12.5px">${t('dayNames')[wdOf(d.date)]} ${dfmt(d.date)}</div></div>
+  <p class="mute" style="font-size:13px;line-height:1.8">${t('dqQrP')}</p>
+  <button class="btn w" onclick="printQr()">${t('dqPrint')}</button><div style="height:8px"></div><button class="btn ghost w" onclick="copyText(decodeURIComponent('${encodeURIComponent(link)}'))">${t('copyLink')}</button>`)}
+function printQr(){const d=todayDay(),w=window.open('','_blank');if(!w)return;
+  w.document.write(`<!doctype html><html lang="${I18N.lang}" dir="${I18N.rtl?'rtl':'ltr'}"><head><meta charset="utf-8"><title>${esc(S.shop.name)}</title><style>body{font-family:"IBM Plex Sans Arabic",system-ui,sans-serif;text-align:center;padding:30px}h1{font-size:44px;margin:0 0 8px}h2{font-size:26px;margin:0 0 24px;font-weight:600}svg{width:70vmin;height:70vmin}p{font-size:20px}</style></head><body>
+  <h1>${t('dqQrPrintTitle')}</h1><h2>${esc(S.shop.name)}</h2>${qrSvg(qrLink(d),8)}<p>${t('dayNames')[wdOf(d.date)]} ${dfmt(d.date)} · ${t('cpPayAt',hm(S.settings.payout_start_time))}</p><script>onload=()=>print()<\/script></body></html>`);w.document.close()}
 async function vAuditLoad(){await new Promise(r=>setTimeout(r,0));
   if(MODE==='demo'){vAudit.rows=[...S.invoices.map(x=>({...x,t:'i'})),...S.payments.map(x=>({...x,t:'p'}))].flatMap(e=>{const a=[{at:e.created_at,action:'insert',e}];if(e.void)a.push({at:e.voided_at||e.created_at,action:'void',e});return a}).sort((a,b)=>b.at.localeCompare(a.at)).slice(0,150)}
   else{const {data}=await sb.from('audit').select('*').order('at',{ascending:false}).limit(200);vAudit.rows=(data||[]).map(r=>{const e={...(r.new_row||r.old_row),t:r.tbl==='payments'?'p':r.tbl==='invoices'?'i':'s'};const o=r.old_row||{},n=r.new_row||{};let act=r.action;if(act==='update'){if(n.void&&!o.void)act='void';else if(n.cheque_status!==o.cheque_status)act=n.cheque_status==='cashed'?'cashed':'bounced';else if(n.wa_sent_at!==o.wa_sent_at)act='wa'}return {at:r.at,action:act,e,by:r.by_user,tbl:r.tbl,old:r.old_row}})}
@@ -710,7 +862,9 @@ function payForm(sid,pre={}){if(!guard())return;
     try{const p=photo?await B.upload(photo):null;
       const row={supplier_id:f.supplier_id,amount:+f.amount,date:f.date,method,invoice_id:f.invoice_id||null,receiver_name:f.receiver_name.trim()||null,note:f.note.trim()||null,photo:p,signature:sig.empty()?null:sig.data()};
       if(method==='cheque')Object.assign(row,{cheque_no:f.cheque_no.trim(),bank:f.bank.trim()||null,cheque_due:f.cheque_due||f.date,cheque_status:'pending'});
-      const r=await B.add('payments',row);render();replaceSheet(t('paySaved'),paidView(r));bindPaid(r)}catch(err){btn.disabled=false;btn.textContent=t('savePay');toast(t('err',err.message))}}}
+      const r=await B.add('payments',row);
+      if(pre.onSaved)try{await pre.onSaved(r);toast(t('dqServedT'))}catch(err){dqErr(err)}   // payment made from the collection-day screen closes its ticket
+      render();replaceSheet(t('paySaved'),paidView(r));bindPaid(r)}catch(err){btn.disabled=false;btn.textContent=t('savePay');toast(t('err',err.message))}}}
 function paidView(p){compute();const s=S.suppliers.find(x=>x.id===p.supplier_id);return `<div style="text-align:center"><div class="ok-anim">${I.check}</div><div class="num" style="font-size:30px;font-weight:700">${da(p.amount)}</div><div class="mute">${esc(s.name)} · ${meth(p.method)}</div>
   <div class="card" style="margin-top:14px;text-align:start"><div class="kv"><span>${t('remBal')}</span><b class="num">${da(C.sup[s.id].bal)}</b></div>${p.receiver_name?`<div class="kv"><span>${t('receiver')}</span><b>${esc(p.receiver_name)}</b></div>`:''}<div class="kv"><span>${t('signature')}</span><b>${p.signature?t('signedOk'):'—'}</b></div></div>
   <p class="mute" style="font-size:13px">${t('sendNowHint')}</p>
@@ -903,8 +1057,8 @@ async function logout(){if(sb)await sb.auth.signOut();me_id=null;devBlocked=fals
 let chan=null,reloadT=null;
 function subscribe(){if(chan||!sb)return;chan=sb.channel('kh');
   const ackMsg=a=>(a.status==='ok'?'✅ '+t('ackConfirmed',supName(a.supplier_id)):'⚠️ '+t('disputeTitle',supName(a.supplier_id)));
-  ['invoices','payments','suppliers','acks','shops'].forEach(tb=>chan.on('postgres_changes',{event:'*',schema:'public',table:tb},p=>{
-    if(p.eventType==='INSERT'&&p.new&&p.new.created_by&&p.new.created_by!==me_id&&tb!=='suppliers'){const m=tb==='payments'?t('rtPay',who(p.new.created_by),da(p.new.amount),supName(p.new.supplier_id)):tb==='acks'?ackMsg(p.new):t('rtGoods',da(p.new.amount),supName(p.new.supplier_id));toast(m,4000);try{if(document.hidden&&Notification.permission==='granted')new Notification(t('brand'),{body:m,icon:'icon-192.png'})}catch(e){}}
+  ['invoices','payments','suppliers','acks','shops','collection_days','queue_tickets','appointments'].forEach(tb=>chan.on('postgres_changes',{event:'*',schema:'public',table:tb},p=>{
+    if(p.eventType==='INSERT'&&p.new&&p.new.created_by&&p.new.created_by!==me_id&&['invoices','payments','acks'].includes(tb)){const m=tb==='payments'?t('rtPay',who(p.new.created_by),da(p.new.amount),supName(p.new.supplier_id)):tb==='acks'?ackMsg(p.new):t('rtGoods',da(p.new.amount),supName(p.new.supplier_id));toast(m,4000);try{if(document.hidden&&Notification.permission==='granted')new Notification(t('brand'),{body:m,icon:'icon-192.png'})}catch(e){}}
     else if(p.eventType==='INSERT'&&tb==='acks'){toast(ackMsg(p.new),4000)}
     clearTimeout(reloadT);reloadT=setTimeout(async()=>{await B.load();if(!sheets.length)render()},600)}));chan.subscribe()}
 async function boot(){

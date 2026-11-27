@@ -10,6 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="i18n.js"></script>
+<script src="day.js"></script>
 <style>
 :root{--bg:#F3F5F4;--ink:#0E1A24;--mute:#66737F;--line:#E4E9E7;--pri:#0B7A5E;--pri2:#0FA37A;--deep:#0B3D33;--gold:#F2B33D;--red:#E5484D;--amber:#E88A0C;--blue:#3E63DD;--sh:0 1px 2px rgba(14,26,36,.05),0 6px 20px rgba(14,26,36,.06)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -51,6 +52,10 @@ button,input,select{font:inherit;color:inherit}
 .ib{width:38px;height:38px;border-radius:12px;border:1px solid var(--line);background:#fff;display:grid;place-items:center;cursor:pointer;flex:none}
 .toast{position:fixed;bottom:96px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 18px;border-radius:14px;z-index:90;font-size:14px;max-width:90vw}
 .empty{text-align:center;color:var(--mute);padding:26px 10px;line-height:1.7}
+.tk{display:flex;gap:12px;align-items:center;background:#F1FAF6;border-radius:14px;padding:10px 12px;margin:8px 0 4px;font-size:14px}.tk.call{background:#FFF4D6;border:2px solid var(--gold)}.tk.bad{background:#FFF1F1;color:#A3262A}.tk.ok{background:#E4F5EF;color:#0B5A47;justify-content:space-between}
+.tk .no{text-align:center;background:var(--deep);color:#fff;border-radius:12px;padding:6px 10px;min-width:62px}.tk .no small{display:block;font-size:10.5px;opacity:.8}.tk .no b{font-size:26px;line-height:1.1}.tk.call .no{background:var(--amber)}
+.btn.sm{padding:10px 14px;font-size:14px;margin-top:8px}.lnk{border:0;background:none;color:var(--mute);font-size:13px;cursor:pointer;padding:6px 0;text-decoration:underline}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:8px 13px;font-size:13.5px;cursor:pointer}.chip.on{background:var(--pri);border-color:var(--pri);color:#fff}
 </style>
 </head>
 <body>
@@ -82,6 +87,7 @@ const deviceLabel=()=>{const u=navigator.userAgent;const os=/Android/i.test(u)?'
 // demo mode = the app's demo data (kh_demo) seen by the demo collector «Samir»; live = Supabase
 const MODE=new URLSearchParams(location.search).has('demo')||!SB_URL?'demo':'live';
 const token=(location.hash.match(/[#&]i=([A-Za-z0-9]+)/)||[])[1]||null;
+let qrToken=(location.hash.match(/[#&]q=([A-Za-z0-9]+)/)||[])[1]||null;   // door QR code of the day
 let sb=null,session=null,H=null,tab='today',devBlocked=false,authTab='signup',invite=null;
 
 // ======================= البيانات =======================
@@ -89,11 +95,13 @@ const isActiveShop=s=>s&&s.status==='active'&&s.subscription_until>=today();
 function demoBalance(D,sid){const s=D.suppliers.find(x=>x.id===sid);
   return (+s.opening_balance||0)+D.invoices.filter(i=>i.supplier_id===sid&&!i.void).reduce((a,i)=>a+(i.kind==='return'?-i.amount:+i.amount),0)
     -D.payments.filter(p=>p.supplier_id===sid&&!p.void&&p.cheque_status!=='bounced').reduce((a,p)=>a+ +p.amount,0)}
+const DEMO_UID='demo-collector';
+function demoRun(fn){const D=LS.get('kh_demo',null);if(!D)throw new Error('link inactive');const r=fn(D);LS.set('kh_demo',D);return r}
 const C={
   async home(){
     if(MODE==='demo'){const D=LS.get('kh_demo',null);if(!D||!D.collectors)return null;const me=D.collectors.find(c=>c.user_id==='demo-collector');if(!me)return null;const act=isActiveShop(D.shop);
       return {me,links:D.links.filter(l=>l.collector_id===me.id).map(l=>{const s=D.suppliers.find(x=>x.id===l.supplier_id),on=l.status==='active'&&act;
-        return {link_id:l.id,status:l.status,shop:{id:D.shop.id,name:D.shop.name,city:D.shop.city,phone:D.shop.phone,active:act},supplier:{id:s.id,name:s.name,collection_mode:s.collection_mode||'queue'},settings:D.settings||null,
+        return {link_id:l.id,status:l.status,shop:{id:D.shop.id,name:D.shop.name,city:D.shop.city,phone:D.shop.phone,active:act},supplier:{id:s.id,name:s.name,collection_mode:s.collection_mode||'queue'},settings:D.settings?{...D.settings,gps:!!D.settings.gps_check&&D.settings.gps_lat!=null}:null,today:on?KhDay.demo.linkToday(D,l):null,
           balance:on?demoBalance(D,s.id):null,pending_cheques:on?D.payments.filter(p=>p.supplier_id===s.id&&!p.void&&p.method==='cheque'&&p.cheque_status==='pending').reduce((a,p)=>a+ +p.amount,0):null}})}}
     const {data,error}=await sb.rpc('collector_home');if(error)throw error;return data},
   async statement(linkId){
@@ -112,6 +120,14 @@ const C={
       const ex=D.links.find(l=>l.collector_id===me.id&&l.supplier_id===iv.supplier_id);if(ex)ex.status='active';else D.links.push({id:'l'+Date.now(),shop_id:D.shop.id,collector_id:me.id,supplier_id:iv.supplier_id,status:'active'});
       iv.used=true;LS.set('kh_demo',D);return}
     const {error}=await sb.rpc('accept_collector_invite',{p_token:tk,p_name:name||null,p_phone:phone||null,p_company:company||null});if(error)throw error},
+  // phase 3: numbers, appointments, door QR — demo uses the same rules (day.js), live calls the database functions
+  async take(linkId,o={}){if(MODE==='demo')return demoRun(D=>KhDay.demo.take(D,linkId,DEMO_UID,o));
+    const {data,error}=await sb.rpc('collector_take_ticket',{p_link:linkId,p_token:o.token||null,p_lat:o.lat??null,p_lng:o.lng??null,p_amount:null});if(error)throw error;return data},
+  async cancelTicket(id){if(MODE==='demo')return demoRun(D=>KhDay.demo.cancelTicket(D,id,DEMO_UID));const {error}=await sb.rpc('collector_cancel_ticket',{p_ticket:id});if(error)throw error},
+  async slots(linkId,date){if(MODE==='demo')return demoRun(D=>KhDay.demo.slots(D,linkId,DEMO_UID,date));const {data,error}=await sb.rpc('collector_slots',{p_link:linkId,p_date:date});if(error)throw error;return data},
+  async book(linkId,starts){if(MODE==='demo')return demoRun(D=>KhDay.demo.book(D,linkId,DEMO_UID,starts));const {data,error}=await sb.rpc('collector_book',{p_link:linkId,p_starts:starts});if(error)throw error;return data},
+  async cancelAppt(id){if(MODE==='demo')return demoRun(D=>KhDay.demo.cancelAppt(D,id,DEMO_UID));const {error}=await sb.rpc('collector_cancel_appt',{p_appt:id});if(error)throw error},
+  async qrInfo(tk){if(MODE==='demo')return demoRun(D=>KhDay.demo.qrInfo(D,tk,DEMO_UID));const {data,error}=await sb.rpc('collector_qr_info',{p_token:tk});if(error)throw error;return data},
   async saveProfile(name,company){
     if(MODE==='demo'){const D=LS.get('kh_demo',null),me=D.collectors.find(c=>c.user_id==='demo-collector');Object.assign(me,{name,company:company||null});LS.set('kh_demo',D);return}
     const {error}=await sb.from('collectors').update({name,company:company||null}).eq('id',H.me.id);if(error)throw error}
@@ -119,7 +135,7 @@ const C={
 
 // ======================= العرض =======================
 function switchLang(l){I18N.setLang(l);document.title=t('cpTitle');render()}
-async function reload(){try{H=await C.home()}catch(e){toast(t('err',e.message))}render()}
+async function reload(){try{H=await C.home()}catch(e){toast(t('err',e.message))}render();if(qrToken&&H&&H.me)handleQr()}
 function render(){
   document.title=t('cpTitle');
   if(devBlocked)return gate('📱',t('devBlockedT'),t('devBlockedP'));
@@ -137,18 +153,84 @@ function gate(icon,title,text,withLogout){
 // ---------- يومي: أين ومتى ألتقط المال اليوم ----------
 const dayIdx=iso=>new Date(iso+'T12:00:00').getDay();
 function nextDay(days){const T=today();for(let k=1;k<=7;k++){const d=addDays(T,k);if(days.includes(dayIdx(d)))return t('dayNames')[dayIdx(d)]+' '+dfmt(d)}return ''}
+function cErr(e){const k=KhDay.errKey(e&&e.message);toast(k?t(k):t('err',e&&e.message))}
+const hhmmOf=ts=>KhDay.hhmm(new Date(ts));
+const apptFmt=ts=>{const d=KhDay.localDate(ts);return t('dayNames')[dayIdx(d)]+' '+dfmt(d)+' · '+ltr(hhmmOf(ts))};
+const fitPill=f=>`<span class="pill ${f==='yes'?'p-grn':f==='partial'?'p-amb':'p-red'}">${t('cpFit')[f]}</span>`;
 function vToday(){
   const act=H.links.filter(l=>l.status==='active'&&l.shop.active);
   if(!act.length)return `<div class="card empty">${t('cpNoLinks')}</div>`;
   const shops=[...new Map(act.map(l=>[l.shop.id,l.shop])).values()];
-  return shops.map(sh=>{const ls=act.filter(l=>l.shop.id===sh.id),st=ls[0].settings;const isDay=st&&st.days.includes(dayIdx(today()));
-    const how=!st?'':st.queue_mode==='onsite_qr'?t('cpHowQr'):st.queue_mode==='remote'?t('cpHowRemote',hm(st.queue_open_time)):t('cpHowManual');
+  return shops.map(sh=>{const ls=act.filter(l=>l.shop.id===sh.id),st=ls[0].settings,td=ls[0].today||{};const isDay=st&&st.days.includes(dayIdx(today()));
     return `<div class="card shopc"><div class="hd"><div class="av" style="background:${colorOf(sh.name)}">${esc(String(sh.name).trim()[0])}</div><div style="flex:1;min-width:0"><b>${esc(sh.name)}</b><div class="mute" style="font-size:12.5px">${esc(sh.city||'')}${sh.phone?' · '+ltr(esc(sh.phone)):''}</div></div>
       ${st?`<span class="pill ${isDay?'p-grn':'p-gry'}">${isDay?t('cpTodayYes'):t('cpTodayNo')}</span>`:''}</div>
     ${!st?`<div class="line"><i>🗓️</i><span class="mute">${t('cpNoSettings')}</span></div>`:`
-      <div class="line"><i>🕘</i><span>${t('cpPayAt',ltr(hm(st.payout_start_time)))}${isDay?'':` · <span class="mute">${t('cpNextDay',nextDay(st.days))}</span>`}</span></div>`}
-    ${ls.map(l=>{const m=l.supplier.collection_mode;return `<div class="line"><i>${m==='priority'?'⭐':m==='appointment'?'📆':'🎫'}</i><span><b>${esc(l.supplier.name)}</b> · <span class="num">${da(l.balance)}</span><br><span class="mute" style="font-size:13px">${m==='priority'?t('cpPriority'):m==='appointment'?t('cpAppt'):how}</span></span></div>`}).join('')}</div>`}).join('')
-  +`<p class="mute" style="font-size:12.5px;text-align:center">${t('cpSoon')}</p>`}
+      <div class="line"><i>🕘</i><span>${t('cpPayAt',ltr(hm(st.payout_start_time)))}${isDay?(td.day&&td.day.status==='closed'?` · <span class="mute">${t('cpDayClosed')}</span>`:''):` · <span class="mute">${t('cpNextDay',nextDay(st.days))}</span>`}</span></div>`}
+    ${ls.map(l=>linkBlock(l,st)).join('')}</div>`}).join('')
+  +`<p style="text-align:center"><button class="lnk" onclick="reload()">↻ ${t('cpRefresh')}</button></p>`}
+// one supplier inside a shop: its number / appointment / how to get one
+function linkBlock(l,st){
+  const m=l.supplier.collection_mode,td=l.today||{},tk=td.ticket,day=td.day,isDay=!!td.is_day;
+  const head=`<div class="line"><i>${m==='priority'?'⭐':m==='appointment'?'📆':'🎫'}</i><div style="flex:1;min-width:0"><b>${esc(l.supplier.name)}</b> · <span class="num">${da(l.balance)}</span>`;
+  let body='';
+  if(!st)body='';
+  else if(m==='appointment'){
+    const aps=td.appointments||[];
+    body=aps.map(a=>`<div class="tk ok"><b>📆 ${t('cpMyAppt',apptFmt(a.starts_at))}</b></div><button class="lnk" onclick="cancelAppt('${a.id}')">${t('cpCancelAppt')}</button>`).join('')
+      +(aps.length?'':(st.appointment_windows||[]).length?`<button class="btn sm" onclick="bookSheet('${l.link_id}')">${t('cpBook')}</button>`:`<div class="mute" style="font-size:13px">${t('cpNoWindows')}</div>`);
+  }
+  else if(tk&&KhDay.ACTIVE.includes(tk.status)){
+    const call=tk.status==='called',soon=!call&&tk.ahead>0&&tk.ahead<=(+st.notify_before||0);
+    body=`<div class="tk ${call?'call':''}"><div class="no"><small>${t('cpYourNo')}</small><b class="num">${tk.number}</b></div><div style="flex:1;min-width:0">
+      <b>${call?t('cpCalled'):tk.kind==='priority'&&tk.ahead===0?t('cpPrioReg'):t('cpAhead',tk.ahead)}</b>${soon?` <span class="pill p-amb">${t('cpSoonTurn')}</span>`:''}
+      <div style="margin-top:5px">${tk.fits?fitPill(tk.fits):`<span class="mute" style="font-size:12.5px">${t('cpFitUnknown')}</span>`}</div></div></div>
+      ${call?'':`<button class="lnk" onclick="cancelTicket('${tk.id}')">${t('cpCancelTurn')}</button>`}`;
+  }
+  else if(tk&&tk.status==='served')body=`<div class="tk ok"><b>${t('cpServed',da(tk.paid))}</b></div>`;
+  else if(tk&&tk.status==='no_money')body=`<div class="tk bad"><div><b>${t('cpNoMoney')}</b>${tk.carry_over?`<div style="font-size:12.5px;margin-top:3px">${t('cpCarryNext')} · ${nextDay(st.days)}</div>`:''}</div></div>`;
+  else if(!isDay)body='';
+  else if(day&&day.status==='closed')body=`<div class="mute" style="font-size:13px">${t('cpDayClosed')}</div>`;
+  else{
+    const prev=tk&&tk.status==='no_show'?`<div class="mute" style="font-size:12.5px">${t('cpNoShowT')}</div>`:tk&&tk.status==='skipped'?`<div class="mute" style="font-size:12.5px">${t('cpSkippedT')}</div>`:'';
+    const full=m!=='priority'&&day&&day.queue_count>=day.queue_limit;
+    const count=day&&m!=='priority'?`<div class="mute" style="font-size:12.5px;margin-top:4px">${t('cpQueueN',nf(day.queue_count),nf(day.queue_limit))}</div>`:'';
+    if(m==='priority')body=`<button class="btn sm" onclick="takeNo('${l.link_id}')">${t('cpPrioIn')}</button>`;
+    else if(full)body=`<div class="tk bad"><b>${t('cpFull',nextDay(st.days))}</b></div>`;
+    else if(st.queue_mode==='remote'){const early=(td.now||'')<hm(st.queue_open_time);
+      body=early?`<button class="btn sm" disabled>${t('cpOpensAt',ltr(hm(st.queue_open_time)))}</button>`:`<button class="btn sm" onclick="takeNo('${l.link_id}')">${t('cpTakeNo')}</button>`}
+    else if(st.queue_mode==='onsite_qr')body=`<div style="font-size:13.5px">📷 ${t('cpHowQr')}</div>`;
+    else body=`<div style="font-size:13.5px">🧾 ${t('cpHowManual')}</div>`;
+    body=prev+body+count;
+  }
+  return head+body+`</div></div>`}
+async function takeNo(linkId,o){try{const r=await C.take(linkId,o||{});toast(t('cpGot',r.number))}catch(e){cErr(e)}await reload()}
+function cancelTicket(id){sheet(t('cpCancelQ'),`<p style="margin-top:0">${t('cpCancelP')}</p><button class="btn" style="background:var(--red)" id="cy">${t('cpCancelTurn')}</button>`);
+  $('#cy').onclick=async()=>{closeSheet();try{await C.cancelTicket(id);toast(t('cpCancelled'))}catch(e){cErr(e)}reload()}}
+async function cancelAppt(id){try{await C.cancelAppt(id);toast(t('cpApptCancelled'))}catch(e){cErr(e)}reload()}
+// booking: days of the next 2 weeks that have appointment hours, then the free slots of the chosen day
+async function bookSheet(linkId,date){const l=H.links.find(x=>x.link_id===linkId),st=l&&l.settings;if(!st)return;
+  const days=[];for(let k=0;k<=14;k++){const d=addDays(today(),k);if((st.appointment_windows||[]).some(w=>+w.day===dayIdx(d)))days.push(d)}
+  if(!days.length)return toast(t('cpNoWindows'));
+  let res;
+  try{if(date)res=await C.slots(linkId,date);else for(const d of days){date=d;res=await C.slots(linkId,d);if(res.slots&&res.slots.length)break}}   // open on the first day that still has free slots
+  catch(e){return cErr(e)}
+  sheet(t('cpBookT')+' · '+l.supplier.name,`<div class="f"><label>${t('cpPickDay')}</label><div class="chips">${days.map(d=>`<button class="chip ${d===date?'on':''}" onclick="bookSheet('${linkId}','${d}')">${t('dayNames')[dayIdx(d)]} ${dfmt(d).slice(0,5)}</button>`).join('')}</div></div>
+  <div class="f"><label>${t('cpPickTime')}</label>${res.slots&&res.slots.length?`<div class="chips">${res.slots.map(s=>`<button class="chip num" onclick="bookIt('${linkId}','${s}')">${hhmmOf(s)}</button>`).join('')}</div>`:`<div class="mute" style="font-size:13.5px">${res.full?t('dqErrApptsFull'):t('cpNoSlots')}</div>`}</div>`)}
+async function bookIt(linkId,s){try{await C.book(linkId,s);closeSheet();toast(t('cpBooked',apptFmt(s)))}catch(e){cErr(e);if(/slot taken/.test(e.message))return bookSheet(linkId,KhDay.localDate(s))}reload()}
+// door QR: collector.html#q=<today's code> → pick the supplier (if several) → location if the shop asks → number
+async function handleQr(){const tk=qrToken;qrToken=null;history.replaceState(null,'',location.pathname+location.search);
+  let info;try{info=await C.qrInfo(tk)}catch(e){return cErr(e)}
+  if(!info)return toast(t('dqErrToken'));
+  const ls=H.links.filter(l=>(info.links||[]).includes(l.link_id)&&l.supplier.collection_mode!=='appointment');
+  if(!ls.length)return toast(t('dqErrUseAppt'));
+  const go=async linkId=>{closeSheet();const o={token:tk};
+    if(info.gps){toast(t('cpGpsWait'));try{const p=await new Promise((ok,ko)=>navigator.geolocation.getCurrentPosition(ok,ko,{enableHighAccuracy:true,timeout:15000}));o.lat=p.coords.latitude;o.lng=p.coords.longitude}catch(e){return toast(t('dqErrGps'))}}
+    takeNo(linkId,o)};
+  if(ls.length===1)return go(ls[0].link_id);
+  sheet(t('cpQrPick'),ls.map(l=>`<button class="btn ghost" style="margin-bottom:8px" data-l="${l.link_id}">${l.supplier.collection_mode==='priority'?'⭐':'🎫'} ${esc(l.supplier.name)}</button>`).join(''));
+  sheetEl.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>go(b.dataset.l))}
+// live: refresh every 30 s while the page is visible (queue position, «your turn»)
+setInterval(()=>{if(MODE==='live'&&session&&!document.hidden&&!sheetEl&&tab==='today')reload()},30000);
 
 // ---------- المحلات: المستحق والكشف ----------
 function vShops(){
