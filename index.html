@@ -176,7 +176,7 @@ const fwd=()=>I18N.rtl?'‹':'›';
 let MODE=LS.get('kh_mode',null);           // 'demo' | 'live'
 let S={shop:null,me:null,suppliers:[],invoices:[],payments:[],acks:[],members:[]};
 let C={};                                  // computed
-let sb=null,me_id=null;
+let sb=null,me_id=null,me_email=null;
 
 // ======================= بيانات تجريبية =======================
 function seedDemo(){
@@ -270,9 +270,9 @@ const B={
       if(!D.devices)S.devices=demoDevices();
       if(!D.settings)Object.assign(S,{settings:demoSettings()},demoCollectors(demoDm()));   // demo saved before phase 2
       if(!D.days)demoDay(S);                                                               // demo saved before phase 3
-      demoTrust(S);                                                                        // trust phase 5 (tokens, answers, disputes)
+      demoTrust(S);demoMoney(S);                                                                        // trust phase 5 (tokens, answers, disputes)
       if(!D.collections){S.collections=[];S.shop.door_code=S.shop.door_code||uid().replace(/-/g,'').slice(0,20);S.settings.print_size=S.settings.print_size||'80'}   // before phase 4
-      demoRegisterDevice();B.save();
+      demoRegisterDevice();B.save();await mergeQueue();
       return}
     const {data:m}=await sb.from('members').select('*');S.members=m||[];S.me=S.members.find(x=>x.user_id===me_id)||null;
     if(!S.me)return;
@@ -290,8 +290,14 @@ const B={
     // trust phase 5 (6_trust.sql): answers of the supplier's manager + disputes on lines
     {const [pc,dp]=await Promise.all([sb.from('payment_confirmations').select('*').order('created_at',{ascending:false}).limit(300),sb.from('disputes').select('*').order('created_at',{ascending:false}).limit(500)]);
      S.confirmations=pc.error?[]:pc.data||[];S.disputes=dp.error?[]:dp.data||[]}
+    {const {data,error}=await sb.from('cash_closings').select('*').order('closed_at',{ascending:false}).limit(400);S.closings=error?[]:data||[]}
     await B.loadDay();
+    // offline start: keep the last good copy on this device (IndexedDB), then add the writes still waiting
+    try{const {shop,me,members,suppliers,invoices,payments,acks,settings,links,collectors,days,tickets,appts,collections,confirmations,disputes,closings}=S;
+      KQ.cacheSet(JSON.parse(JSON.stringify({shop,me,members,suppliers,invoices,payments,acks,settings,links,collectors,days,tickets,appts,collections,confirmations,disputes,closings,me_id}))).catch(()=>{})}catch(e){}
+    await mergeQueue();
   },
+  async loadCache(){try{const c=await KQ.cacheGet();if(!c||c.me_id!==me_id)return false;Object.assign(S,c);await mergeQueue();return true}catch(e){return false}},
   async mgrDecide(sid,accept){if(MODE==='demo'){const x=S.suppliers.find(v=>v.id===sid);if(accept)x.manager_phone=x.manager_phone_suggested;Object.assign(x,{manager_phone_suggested:null,manager_suggested_by:null,manager_suggested_at:null});B.save();return}
     const {error}=await sb.rpc('manager_phone_decide',{p_supplier:sid,p_accept:accept});if(error)throw error;await B.load()},
   async markMgr(col,pay){const now=new Date().toISOString();if(MODE==='live'){const {error}=await sb.rpc('mark_manager_notified',{p_collection:col||null,p_payment:pay||null});if(error)throw error}
@@ -302,6 +308,10 @@ const B={
     const {error}=await sb.rpc('dispute_resolve',{p_id:id,p_status:status,p_note:note});if(error)throw error;await B.load()},
   // one collection = payments + optional return + signature, saved together (database: collection_create)
   async collect(a){
+    if(!navigator.onLine){const T=today();
+      for(const p of a.payments)await B.add('payments',{supplier_id:a.supplier,amount:p.amount,date:T,method:p.method,receiver_name:a.receiver,signature:a.signature,note:a.note,duplicate_override:!!p.duplicate_override,...(p.method==='cheque'?{cheque_no:p.cheque_no,bank:p.bank,cheque_due:p.cheque_due,cheque_status:'pending'}:{})});
+      if(a.ret)await B.add('invoices',{supplier_id:a.supplier,kind:'return',amount:a.ret.amount,ref:a.ret.ref,date:T,photo:a.ret.photo,items:a.ret.items,photo_hash:a.ret.photo_hash||null,duplicate_override:!!a.ret.duplicate_override});
+      return {offline:true}}
     if(MODE==='demo'){const r=KhDay.demo.collect(S,a,S.me.user_id);B.save();return r}
     if(a.ret&&a.ret.photo&&a.ret.photo.startsWith('data:'))a.ret.photo=await B.upload(a.ret.photo);
     const {data,error}=await sb.rpc('collection_create',{p_supplier:a.supplier,p_payments:a.payments,p_return:a.ret||null,p_receiver:a.receiver||null,p_signature:a.signature||null,p_note:a.note||null,p_collector:a.collector||null,p_ticket:a.ticket||null,p_appt:a.appt||null});
@@ -324,7 +334,7 @@ const B={
     setA(id,st,paid=null,pay=null){return B.day.run(()=>KhDay.demo.apptSet(S,id,st,paid,pay),'appt_set',{p_appt:id,p_status:st,p_paid:paid,p_payment:pay})},
     close(id,carry){return B.day.run(()=>KhDay.demo.close(S,id,carry),'day_close',{p_day:id,p_carry:carry??null})}
   },
-  save(){if(MODE==='demo'){const {shop,me,members,suppliers,invoices,payments,acks,lang,devices,settings,collectors,links,invites,days,tickets,appts,collections,receiptSeq,confirmations,disputes}=S;if(!LS.set('kh_demo',{shop,me,members,suppliers,invoices,payments,acks,lang,devices,settings,collectors,links,invites,days,tickets,appts,collections,receiptSeq,confirmations,disputes}))toast(t('storageFull'))}},
+  save(){if(MODE==='demo'){const {shop,me,members,suppliers,invoices,payments,acks,lang,devices,settings,collectors,links,invites,days,tickets,appts,collections,receiptSeq,confirmations,disputes,closings,docSeq}=S;if(!LS.set('kh_demo',{shop,me,members,suppliers:suppliers,invoices:invoices.filter(x=>!x._pending),payments:payments.filter(x=>!x._pending),acks,lang,devices,settings,collectors,links,invites,days,tickets,appts,collections,receiptSeq,confirmations,disputes,closings,docSeq}))toast(t('storageFull'))}},
   async saveSettings(row){
     if(MODE==='demo'){S.settings={...row,shop_id:'demo-shop'};B.save();return S.settings}
     const {data,error}=await sb.from('collection_settings').upsert({...row,shop_id:S.shop.id}).select().single();if(error)throw error;S.settings=data;return data},
@@ -338,10 +348,27 @@ const B={
     if(MODE==='demo'){S.devices=S.devices.filter(d=>!(d.user_id===user&&d.device_id===device));B.save();return true}
     const {data,error}=await sb.rpc('release_device',{p_user:user,p_device:device});if(error)throw error;return data},
   async add(tb,row){
-    if(MODE==='demo'){row={id:uid(),created_at:new Date().toISOString(),created_by:S.me.user_id,void:false,...row};if(tb==='suppliers')row.share_token='demo'+Date.now();if(tb==='payments')row.confirm_token=uid().replace(/-/g,'').slice(0,24);S[tb].push(row);B.save();return row}
+    const q=tb==='invoices'||tb==='payments';
+    if(q){row={client_id:uid(),...row};if(!navigator.onLine){const r=await enqueue(tb,row);B.save();return r}}
+    try{return await B.addNow(tb,row)}catch(e){if(q&&MODE==='live'&&isNetErr(e))return enqueue(tb,row);throw e}},
+  async uploadSafe(dataUrl){if(MODE==='demo'||!navigator.onLine)return dataUrl;try{return await B.upload(dataUrl)}catch(e){if(isNetErr(e))return dataUrl;throw e}},
+  async addNow(tb,row){
+    if(MODE==='demo'){
+      if(row.client_id){const ex=S[tb].find(x=>x.client_id===row.client_id&&!x._pending);if(ex)return ex}
+      if(tb==='invoices'&&!row.duplicate_override&&KhDay.demo.dupRef(S,row.supplier_id,row.kind||'invoice',row.ref))throw new Error('duplicate ref');
+      if(tb==='payments'&&row.method==='cheque'&&!row.duplicate_override&&KhDay.demo.dupCheque(S,row.cheque_no,row.bank))throw new Error('duplicate cheque');
+      if(tb==='payments'&&row.replaces_payment_id){const o=S.payments.find(p=>p.id===row.replaces_payment_id);if(!o||o.cheque_status!=='bounced'||o.void||o.supplier_id!==row.supplier_id||replacedBy(o.id))throw new Error('bad replacement')}
+      row={id:uid(),created_at:new Date().toISOString(),created_by:S.me.user_id,void:false,...row};
+      if(tb==='suppliers')row.share_token='demo'+Date.now();
+      if(tb==='payments'){row.confirm_token=uid().replace(/-/g,'').slice(0,24);row.receipt_no=KhDay.demo.nextDoc(S,'P');if(row.method==='cheque'){row.cheque_status='pending';row.cheque_status_at=row.created_at}}
+      if(tb==='invoices'&&row.kind==='return')row.receipt_no=KhDay.demo.nextDoc(S,'R');
+      S[tb].push(row);B.save();return row}
+    if(row.photo&&String(row.photo).startsWith('data:'))row={...row,photo:await B.upload(row.photo)};
     const {data,error}=await sb.from(tb).insert(row).select().single();if(error)throw error;const i=S[tb].findIndex(x=>x.id===data.id);if(i<0)S[tb].push(data);else S[tb][i]=data;return data},
   async upd(tb,id,patch){
-    if(MODE==='demo'){const r=S[tb].find(x=>x.id===id);Object.assign(r,patch);if(patch.void)Object.assign(r,{voided_at:new Date().toISOString(),voided_by:S.me.user_id});B.save();return r}
+    if(MODE==='demo'){const r=S[tb].find(x=>x.id===id);
+      if(tb==='payments'&&patch.cheque_status&&patch.cheque_status!==r.cheque_status){const ok=(r.cheque_status==='pending'&&['deposited','cashed','bounced'].includes(patch.cheque_status))||(r.cheque_status==='deposited'&&['cashed','bounced'].includes(patch.cheque_status));if(!ok)throw new Error('bad cheque transition');patch={...patch,cheque_status_at:new Date().toISOString()}}
+      Object.assign(r,patch);if(patch.void)Object.assign(r,{voided_at:new Date().toISOString(),voided_by:S.me.user_id});B.save();return r}
     const {data,error}=await sb.from(tb).update(patch).eq('id',id).select().single();if(error)throw error;const i=S[tb].findIndex(x=>x.id===id);if(i>=0)S[tb][i]=data;return data},
   async rpc(n,a){if(MODE==='demo')return null;const {data,error}=await sb.rpc(n,a);if(error)throw error;return data},
   async upload(dataUrl){
@@ -380,7 +407,7 @@ function compute(){
   }
   for(const i of S.invoices)if(!i.void&&i.date.slice(0,7)===ym)c.monthIn+=i.kind==='invoice'?+i.amount:-i.amount;
   for(const p of S.payments)if(!p.void&&p.cheque_status!=='bounced'&&p.date.slice(0,7)===ym)c.monthOut+=+p.amount;
-  for(const p of S.payments)if(!p.void&&p.method==='cheque'&&p.cheque_status==='pending'){c.chequesPending+=+p.amount;if(p.cheque_due<=addDays(T,7))c.plan7+=+p.amount,c.chequesSoon.push(p);if(p.cheque_due<=addDays(T,30))c.plan30+=+p.amount}
+  for(const p of S.payments)if(!p.void&&p.method==='cheque'&&chqOpen(p)){c.chequesPending+=+p.amount;if(p.cheque_due<=addDays(T,7))c.plan7+=+p.amount;if(p.cheque_due<=addDays(T,2))c.chequesSoon.push(p);if(p.cheque_due<=addDays(T,30))c.plan30+=+p.amount}
   for(let k=5;k>=0;k--){const d=new Date(T+'T12:00:00');d.setDate(1);d.setMonth(d.getMonth()-k);const key=d.toISOString().slice(0,7);
     c.months.push({key,label:cap(MONTHS()[d.getMonth()]),inn:S.invoices.filter(i=>!i.void&&i.date.startsWith(key)).reduce((a,i)=>a+(i.kind==='invoice'?+i.amount:-i.amount),0),out:S.payments.filter(p=>!p.void&&p.cheque_status!=='bounced'&&p.date.startsWith(key)).reduce((a,p)=>a+ +p.amount,0)})}
   c.disputes=S.acks.filter(a=>a.status==='dispute'&&!a.seen);
@@ -412,7 +439,7 @@ function switchLang(l){
 
 // ======================= التوجيه والعرض =======================
 let route=location.hash.slice(1)||'home';
-let keepTab=false;addEventListener('hashchange',()=>{const nr=location.hash.slice(1)||'home';if(nr.startsWith('sup/')&&nr!==route&&!keepTab)supTab='led';keepTab=false;if(nr==='audit')vAudit.rows=null;if(nr==='team')vTeam.devs=null;if(nr==='collect')vCollect.d=null;if(nr==='today')vToday.prep=false;route=nr;render();scrollTo(0,0)});
+let keepTab=false;addEventListener('hashchange',()=>{const nr=location.hash.slice(1)||'home';if(nr.startsWith('sup/')&&nr!==route&&!keepTab)supTab='led';keepTab=false;if(nr==='audit')vAudit.rows=null;if(nr==='team')vTeam.devs=null;if(nr==='collect')vCollect.d=null;if(nr==='today')vToday.prep=false;if(nr==='cash')cashDate=null;route=nr;render();scrollTo(0,0)});
 function go(r){location.hash=r}
 function render(){
   const app=$('#app');
@@ -435,9 +462,10 @@ function render(){
   else if(r==='collect')body=vCollect();
   else if(r==='today')body=vToday();
   else if(r==='disputes')body=vDisputes();
+  else if(r==='cash')body=vCash();
   else body=vHome();
   const tab=r==='sup'?'sups':['home','sups','cheques','more'].includes(r)?r:'more';
-  app.innerHTML=(MODE==='demo'?`<div class="demo-ribbon" onclick="exitDemo()">${t('demoRibbon')}</div>`:'')+subBanner()+body+`
+  app.innerHTML=(MODE==='demo'?`<div class="demo-ribbon" onclick="exitDemo()">${t('demoRibbon')}</div>`:'')+netBar()+subBanner()+body+`
   <nav class="nav"><div class="in">
    <a class="${tab==='home'?'on':''}" onclick="go('home')">${I.home}${t('navHome')}</a>
    <a class="${tab==='sups'?'on':''}" onclick="go('sups')">${I.users}${t('navSups')}</a>
@@ -454,6 +482,8 @@ function topBar(title,sub,back,extra=''){return `<div class="top">${back?`<butto
 // ---------- الرئيسية ----------
 function vHome(){
   const c=C,al=[];
+  for(const p of S.payments.filter(p=>p.method==='cheque'&&!p.void&&p.cheque_status==='bounced'&&!replacedBy(p.id)))al.push(`<div class="alert a-red" onclick="openEntry('p','${p.id}')"><div class="ic">🏦</div><div><b>${t('chqBouncedAl',esc(supName(p.supplier_id)),da(p.amount))}</b><span>${t('chequeN',esc(p.cheque_no||''))} · ${t('chqReplace')}</span></div></div>`);
+  if(isOwner())for(const c of (S.closings||[]).filter(c=>!c.seen&&+c.diff!==0))al.push(`<div class="alert a-red" onclick="closingSeen('${c.id}');cashDate='${c.date}';go('cash')"><div class="ic">🧮</div><div><b>${t('ccAlert',esc(c.user_id?who(c.user_id):t('ccWholeShop')),da(c.diff))}</b><span>${dfmt(c.date)} · ${t('ccExpected')} ${nf(c.expected)} · ${t('ccCounted')} ${nf(c.counted)}</span></div></div>`);
   for(const x of (S.confirmations||[]).filter(x=>!x.seen))al.push(`<div class="alert ${x.status==='missing'?'a-red':'a-blu'}" onclick="openConf('${x.id}')"><div class="ic">${x.status==='missing'?'🚨':'✅'}</div><div><b>${x.status==='missing'?t('cfMissingT',esc(supName(x.supplier_id))):t('cfReceivedT',esc(supName(x.supplier_id)))}</b><span>${esc(x.note||'')}${x.note?' · ':''}${tfmt(x.created_at)}</span></div></div>`);
   {const n=(S.disputes||[]).filter(d=>d.status==='open').length;if(n)al.push(`<div class="alert a-red" onclick="go('disputes')"><div class="ic">⚠️</div><div><b>${t('dsOpenN',n)}</b><span>${t('mDisputes')}</span></div></div>`)}
   {const sg=isOwner()?S.suppliers.filter(x=>x.manager_phone_suggested):[];if(sg.length)al.push(`<div class="alert a-blu" onclick="go('sup/${sg[0].id}')"><div class="ic">👔</div><div><b>${t('homeMgrSug',sg.length)}</b><span>${sg.map(x=>esc(x.name)).join(t('listSep'))}</span></div></div>`)}
@@ -492,7 +522,7 @@ function ledRow(e,run){
   const isP=e.t==='p',ret=e.kind==='return';
   const ic=isP?(e.method==='cheque'?'🏦':'💸'):ret?'↩️':'📦';const bg=isP?'#FFF4DC':ret?'#EEF2FF':'#E4F5EF';
   const title=isP?t('payTitle',meth(e.method)+(e.cheque_no?t('numPrefix')+esc(e.cheque_no):'')):ret?t('returnT')+(e.ref?' '+esc(e.ref):''):t('goods')+(e.ref?' · '+esc(e.ref):'');
-  const sub=(run===undefined?esc(supName(e.supplier_id))+' · ':'')+dfmt(e.date)+(e.cheque_status==='bounced'?` · <span class="pill p-red">${t('bouncedPill')}</span>`:e.cheque_status==='pending'?` · <span class="pill p-amb">${t('notCashed')}</span>`:'')+(e.void?` · <span class="pill p-gry">${t('voidedPill')}</span>`:'')+(e.photo?' · 📎':'')+(e.signature?' · ✍️':'')+(e.manager_notified_at?' · 👔✓':'')+(lineDispute(e)?` · <span class="pill p-red">${t('dsFlag')}</span>`:'');
+  const sub=(run===undefined?esc(supName(e.supplier_id))+' · ':'')+dfmt(e.date)+(e.cheque_status==='bounced'?` · <span class="pill p-red">${t('bouncedPill')}</span>`:chqOpen(e)?` · <span class="pill p-amb">${t('notCashed')}</span>`:'')+(e.void?` · <span class="pill p-gry">${t('voidedPill')}</span>`:'')+(e.photo?' · 📎':'')+(e.signature?' · ✍️':'')+(e.manager_notified_at?' · 👔✓':'')+(e._pending?' · ⏳':'')+(e.replaces_payment_id?' · 🔁':'')+(lineDispute(e)?` · <span class="pill p-red">${t('dsFlag')}</span>`:'');
   return `<div class="row ${e.void?'void':''}" onclick="openEntry('${e.t}','${e.id}')"><div class="dot" style="background:${bg}">${ic}</div><div class="mid" style="flex:1;min-width:0"><b style="font-size:14px">${title}</b><div class="mute" style="font-size:12px">${sub}</div></div><div style="text-align:end"><b class="num ${isP||ret?'grn':''}">${nf(e.amount,isP||ret?'−':'+')}</b>${run!==undefined?`<div class="mute num" style="font-size:11.5px">${t('balanceN',nf(run))}</div>`:''}</div></div>`}
 
 // ---------- الموردون ----------
@@ -529,11 +559,11 @@ function vSupplier(id){
 let chqTab='pending';
 function vCheques(){
   const T=today();const all=S.payments.filter(p=>p.method==='cheque'&&!p.void);
-  const L=all.filter(p=>chqTab==='pending'?p.cheque_status==='pending':p.cheque_status!=='pending').sort((a,b)=>chqTab==='pending'?(a.cheque_due||'').localeCompare(b.cheque_due||''):(b.cheque_due||'').localeCompare(a.cheque_due||''));
-  const late=all.filter(p=>p.cheque_status==='pending'&&p.cheque_due<T),wk=all.filter(p=>p.cheque_status==='pending'&&p.cheque_due>=T&&p.cheque_due<=addDays(T,7));
-  const row=p=>{const d=p.cheque_due?daysBetween(T,p.cheque_due):0;return `<div class="it" onclick="openEntry('p','${p.id}')"><div class="av" style="background:${p.cheque_status==='bounced'?'var(--red)':p.cheque_status==='cashed'?'var(--pri)':d<0?'var(--red)':d<=7?'var(--amber)':'var(--blue)'};font-size:12px;line-height:1.1;text-align:center">${p.cheque_due?p.cheque_due.slice(8,10)+'<br>'+t('monthsShort')[+p.cheque_due.slice(5,7)-1]:'—'}</div><div class="mid"><b>${esc(supName(p.supplier_id))}</b><span>${t('chequeN',esc(p.cheque_no||''))} · ${esc(p.bank||'')}</span></div><div class="end"><b class="num">${nf(p.amount)}</b><span class="${d<0&&p.cheque_status==='pending'?'red':'mute'}">${p.cheque_status==='cashed'?t('cashedOk'):p.cheque_status==='bounced'?t('rejected'):d<0?t('dueSince',-d):d===0?t('todayL'):t('inDays',d)}</span></div></div>`};
+  const L=all.filter(p=>chqTab==='pending'?chqOpen(p):!chqOpen(p)).sort((a,b)=>chqTab==='pending'?(a.cheque_due||'').localeCompare(b.cheque_due||''):(b.cheque_due||'').localeCompare(a.cheque_due||''));
+  const late=all.filter(p=>chqOpen(p)&&p.cheque_due<T),wk=all.filter(p=>chqOpen(p)&&p.cheque_due>=T&&p.cheque_due<=addDays(T,7));
+  const row=p=>{const d=p.cheque_due?daysBetween(T,p.cheque_due):0;return `<div class="it" onclick="openEntry('p','${p.id}')"><div class="av" style="background:${p.cheque_status==='bounced'?'var(--red)':p.cheque_status==='cashed'?'var(--pri)':d<0?'var(--red)':d<=7?'var(--amber)':'var(--blue)'};font-size:12px;line-height:1.1;text-align:center">${p.cheque_due?p.cheque_due.slice(8,10)+'<br>'+t('monthsShort')[+p.cheque_due.slice(5,7)-1]:'—'}</div><div class="mid"><b>${esc(supName(p.supplier_id))}</b><span>${t('chequeN',esc(p.cheque_no||''))} · ${esc(p.bank||'')}${p.cheque_status==='deposited'?' · 🏦 '+t('chqStatus').deposited:''}</span></div><div class="end"><b class="num">${nf(p.amount)}</b><span class="${d<0&&chqOpen(p)?'red':'mute'}">${p.cheque_status==='cashed'?t('cashedOk'):p.cheque_status==='bounced'?t('rejected'):d<0?t('dueSince',-d):d===0?t('todayL'):t('inDays',d)}</span></div></div>`};
   return topBar(t('cheques'),t('pendingAmt',da(C.chequesPending)))+`<div class="wrap">
-  <div class="grid2" style="margin-bottom:12px"><div class="kpi"><span>${t('thisWeek')}</span><b class="num">${da(wk.reduce((a,p)=>a+ +p.amount,0)+late.reduce((a,p)=>a+ +p.amount,0))}</b></div><div class="kpi"><span>${t('pendingCount')}</span><b class="num">${all.filter(p=>p.cheque_status==='pending').length}</b></div></div>
+  <div class="grid2" style="margin-bottom:12px"><div class="kpi"><span>${t('thisWeek')}</span><b class="num">${da(wk.reduce((a,p)=>a+ +p.amount,0)+late.reduce((a,p)=>a+ +p.amount,0))}</b></div><div class="kpi"><span>${t('pendingCount')}</span><b class="num">${all.filter(chqOpen).length}</b></div></div>
   <div class="seg"><button class="${chqTab==='pending'?'on':''}" onclick="chqTab='pending';render()">${t('tabPending')}</button><button class="${chqTab==='done'?'on':''}" onclick="chqTab='done';render()">${t('tabDone')}</button></div>
   <div class="card list">${L.map(row).join('')||`<div class="empty"><i>🏦</i>${t('noCheques')}</div>`}</div>
   ${chqTab==='pending'&&isOwner()?`<p class="mute" style="font-size:12.5px;text-align:center">${t('chqHint')}</p>`:''}</div>`}
@@ -566,7 +596,7 @@ function vStats(){
 
 // ---------- المزيد / الفريق / السجل ----------
 function vMore(){
-  const L=[S.settings?['📅',t('mToday'),"go('today')"]:null,['⚠️',t('mDisputes')+((S.disputes||[]).filter(d=>d.status==='open').length?' ('+(S.disputes||[]).filter(d=>d.status==='open').length+')':''),"go('disputes')"],['📊',t('mStats'),"go('stats')"],['🎙️',t('voiceInput'),"voiceAdd()"],['👥',t('mTeam'),"go('team')"],isOwner()?['⚙️',t('mCollect'),"go('collect')"]:null,isOwner()?['🧾',t('mAudit'),"go('audit')"]:null,['➕',t('newSup'),"supForm()"],isOwner()?['⬇️',t('mExport'),"exportXlsx()"]:null,['📲',t('mInstall'),"installApp()"],
+  const L=[S.settings?['📅',t('mToday'),"go('today')"]:null,['🧮',t('mCash'),"go('cash')"],['⚠️',t('mDisputes')+((S.disputes||[]).filter(d=>d.status==='open').length?' ('+(S.disputes||[]).filter(d=>d.status==='open').length+')':''),"go('disputes')"],['📊',t('mStats'),"go('stats')"],['🎙️',t('voiceInput'),"voiceAdd()"],['👥',t('mTeam'),"go('team')"],isOwner()?['⚙️',t('mCollect'),"go('collect')"]:null,isOwner()?['🧾',t('mAudit'),"go('audit')"]:null,['➕',t('newSup'),"supForm()"],isOwner()?['⬇️',t('mExport'),"exportXlsx()"]:null,['🆘',t('mHelp'),"helpWa()"],['📲',t('mInstall'),"installApp()"],
     MODE==='demo'?['🔄',t('mReset'),"resetDemo()"]:null,MODE==='demo'?['🚀',t('mStartReal'),"exitDemo()"]:['🚪',t('logout'),"logout()"]].filter(Boolean);
   return topBar(t('more'),S.shop?S.shop.name:'')+`<div class="wrap">
   <div class="card" style="display:flex;gap:12px;align-items:center"><div class="av" style="background:var(--deep)">${esc((S.me.name||t('ownerDef'))[0])}</div><div style="flex:1;min-width:0"><b>${esc(S.me.name||'')}</b><div class="mute" style="font-size:12.5px">${isOwner()?t('roleOwnerFull'):t('roleCashierLim')}</div></div></div>
@@ -830,9 +860,11 @@ function collectForm(sid,pre={}){if(!guard())return;
     if(!pays.length&&!withRet)return toast(t('ccErrEmpty'));
     const ret=withRet?{amount:ramt,ref:b.querySelector('#rref').value.trim()||null,photo,items:items.filter(i=>i.name.trim()).map(i=>({name:i.name.trim().slice(0,80),qty:+i.qty||1,reason:i.reason}))}:null;
     if(ret&&!ret.items.length)ret.items=null;
+    for(const p of pays.filter(p=>p.method==='cheque')){const o=chequeDuplicate(p.cheque_no,p.bank);if(o){if(!(await dupAsk(o,'p','cheque')))return;p.duplicate_override=true}}
+    if(ret){if(photo)ret.photo_hash=await photoHash(photo);const o=invDuplicate({supplier_id:sup,kind:'return',ref:ret.ref,amount:ret.amount,date:today(),photo_hash:ret.photo_hash});if(o){if(!(await dupAsk(o.i,'i',o.why)))return;ret.duplicate_override=true}}
     btn.disabled=true;btn.textContent=t('saving');
     try{const r=await B.collect({supplier:sup,payments:pays,ret,receiver:F.receiver.value.trim()||null,signature:sig.empty()?null:sig.data(),note:F.note.value.trim()||null,collector:(b.querySelector('#csel')||{}).value||null,ticket:pre.ticket||null,appt:pre.appt||null});
-      render();replaceSheet(t('ccDone'),collectDoneView(r.id))}
+      render();if(r.offline){closeSheet();return toast(t('offCollect'),5000)}replaceSheet(t('ccDone'),collectDoneView(r.id))}
     catch(err){btn.disabled=false;btn.textContent=t('ccSave');dqErr(err)}}}
 const verifyLink=id=>location.href.split('#')[0].replace(/[^/]*$/,'')+'verify.html'+(MODE==='demo'?'?demo':'')+'#'+id;
 function collectWaHref(rc){const c=rc.collector_id?colOf(rc.collector_id):null,s=S.suppliers.find(x=>x.id===rc.supplier_id)||{};
@@ -922,6 +954,121 @@ function dsAct(id,kind){if(!guard())return;const d=S.disputes.find(x=>x.id===id)
       else await B.disputeResolve(id,kind==='reject'?'rejected':'resolved',n);
       closeSheetThen(render);toast(t('dsDone'))}catch(err){dqErr(err)}}}
 
+// ======================= المرحلة 6: حماية المال =======================
+const APP_VERSION='2026.11.28';
+const chqOpen=p=>p.cheque_status==='pending'||p.cheque_status==='deposited';
+const replacedBy=id=>S.payments.find(p=>p.replaces_payment_id===id&&!p.void);
+// ---------- 6.1 الشيك: سُلّم ← أودعه المورد ← صُرف / مرفوض، ثم «استبدال الشيك» ----------
+function chqButtons(e){if(!isOwner()||e.void||!writable()||e.method!=='cheque')return '';
+  if(chqOpen(e))return `<div class="grid2" style="margin-bottom:8px">${e.cheque_status==='pending'?`<button class="btn ghost" style="grid-column:1/-1" onclick="chq('${e.id}','deposited')">${t('depositedBtn')}</button>`:''}<button class="btn sec2" onclick="chq('${e.id}','cashed')">${t('cashedBtn')}</button><button class="btn dang" onclick="chq('${e.id}','bounced')">${t('rejectedBtn')}</button></div>`;
+  if(e.cheque_status==='bounced'){const r=replacedBy(e.id);return r?`<div class="alert a-blu" style="cursor:pointer" onclick="closeSheetThen(()=>openEntry('p','${r.id}'))"><div class="ic">🔁</div><div><b>${t('chqReplacedBy',ltr(esc(r.receipt_no||'')))}</b><span>${da(r.amount)} · ${meth(r.method)}</span></div></div>`
+    :`<button class="btn w" style="margin-bottom:8px" onclick="closeSheetThen(()=>payForm('${e.supplier_id}',{amount:${+e.amount},replaces:'${e.id}'}))">${t('chqReplace')}</button>`}
+  return ''}
+// ---------- 6.2 وصل لدفعة واحدة (P-) أو مرتجع (R-) ----------
+function printEntry(tp,id){const e=(tp==='p'?S.payments:S.invoices).find(x=>x.id===id);if(!e)return;const s=S.suppliers.find(x=>x.id===e.supplier_id)||{};
+  const rc={id,receipt_no:e.receipt_no||'—',at:e.created_at,shop:{name:S.shop.name,city:S.shop.city,phone:S.shop.phone},supplier:s.name,receiver:e.receiver_name||null,signature:e.signature||null,signed:!!e.signature,
+    total_paid:tp==='p'?+e.amount:0,total_returned:tp==='i'?+e.amount:0,balance_before:null,balance_after:null,
+    payments:tp==='p'?[{amount:+e.amount,method:e.method,cheque_no:e.cheque_no||null,bank:e.bank||null,cheque_due:e.cheque_due||null,void:!!e.void}]:[],ret:tp==='i'?{ref:e.ref,amount:+e.amount,items:e.items||null,void:!!e.void}:null};
+  KhPrint.print(KhPrint.receipt(rc,tp==='p'?'pay':'ret',''),(S.settings&&S.settings.print_size)||'80')}
+// ---------- 6.4 كشف التكرار: الرقم المطبّع، المبلغ ±1% والتاريخ ±3 أيام، بصمة الصورة، الشيك ----------
+// photo fingerprint "<dHash 16 hex>.<SHA-256 12 hex>": the exact same photo used twice is always caught;
+// a very close dHash (≤ 2 bits) also counts. A paper photographed again at another angle is caught by its number / amount + date instead.
+async function photoHash(url){try{const img=await new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ko;i.src=url});
+  const c=document.createElement('canvas');c.width=9;c.height=8;const x=c.getContext('2d');x.drawImage(img,0,0,9,8);
+  const d=x.getImageData(0,0,9,8).data,g=i=>d[i*4]*.299+d[i*4+1]*.587+d[i*4+2]*.114;let bits='';for(let r=0;r<8;r++)for(let col=0;col<8;col++)bits+=g(r*9+col)>g(r*9+col+1)?'1':'0';
+  let hex='';for(let i=0;i<64;i+=4)hex+=parseInt(bits.slice(i,i+4),2).toString(16);
+  let sha='';try{const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(url));sha=[...new Uint8Array(buf)].slice(0,6).map(v=>v.toString(16).padStart(2,'0')).join('')}catch(e){}
+  return hex+(sha?'.'+sha:'')}catch(e){return null}}
+function hamming(a,b){a=String(a||'').split('.')[0];b=String(b||'').split('.')[0];if(!a||!b||a.length!==b.length)return 99;let n=0;for(let i=0;i<a.length;i++){let v=parseInt(a[i],16)^parseInt(b[i],16);while(v){n+=v&1;v>>=1}}return n}
+const bitsOn=h=>[...String(h||'').split('.')[0]].reduce((n,c)=>{let v=parseInt(c,16)||0;while(v){n+=v&1;v>>=1}return n},0);
+const samePhoto=(a,b)=>!!a&&!!b&&((a.includes('.')&&a.split('.')[1]===String(b).split('.')[1])||(bitsOn(a)>=8&&bitsOn(b)>=8&&hamming(a,b)<=2));   // a near-blank fingerprint is not trusted
+function invDuplicate(row){const r=KhDay.normRef(row.ref);
+  return S.invoices.filter(i=>!i.void&&i.kind===row.kind).map(i=>{const same=i.supplier_id===row.supplier_id;
+    const why=same&&r.length>=2&&KhDay.normRef(i.ref)===r?'ref':samePhoto(row.photo_hash,i.photo_hash)?'photo':
+      same&&Math.abs(+i.amount-row.amount)<=Math.max(1,row.amount*0.01)&&Math.abs(daysBetween(i.date,row.date))<=3?'amount':null;return why?{i,why}:null}).filter(Boolean)
+    .sort((a,b)=>['ref','photo','amount'].indexOf(a.why)-['ref','photo','amount'].indexOf(b.why))[0]||null}
+function chequeDuplicate(no,bank){const n=KhDay.normRef(no);if(!n)return null;return S.payments.find(p=>p.method==='cheque'&&!p.void&&KhDay.normRef(p.cheque_no)===n&&String(p.bank||'').trim().toUpperCase()===String(bank||'').trim().toUpperCase())||null}
+// «⚠️ قد تكون مسجلة من قبل» → resolves true (save anyway) or false
+function dupAsk(old,tp,why){return new Promise(res=>{let done=false;const fin=v=>{if(done)return;done=true;res(v)};
+  const label=tp==='p'?t('chequeN',esc(old.cheque_no||''))+(old.bank?' · '+esc(old.bank):''):esc(old.ref||t('noRef'));
+  const b=sheet(t('dpTitle'),`<div class="alert a-amb" style="cursor:default"><div class="ic">⚠️</div><div><b>${t('dpMaybe')}</b><span>${label} · ${da(old.amount)} · ${dfmt(old.date)} · ${t('dpBy',esc(who(old.created_by)))}</span></div></div>
+    ${why?`<p class="mute" style="font-size:13px">${t('dpWhy')[why]||''}</p>`:''}
+    <button class="btn ghost w" id="dv" style="margin-bottom:8px">${t('dpShowOld')}</button><button class="btn w" id="ds">${t('dpSaveAnyway')}</button>`,{onClose:()=>fin(false)});
+  b.querySelector('#dv').onclick=()=>{fin(false);closeSheetThen(()=>openEntry(tp,old.id))};
+  b.querySelector('#ds').onclick=()=>{fin(true);closeSheet()}})}
+// ---------- 6.3 إقفال الصندوق ----------
+let cashDate=null;
+const cashExpectedLocal=(d,scope)=>S.payments.filter(p=>p.method==='cash'&&!p.void&&p.date===d&&(scope==='shop'||p.created_by===S.me.user_id)).reduce((a,p)=>a+ +p.amount,0);
+async function cashExpected(d,scope){if(MODE==='live'&&navigator.onLine){try{const {data,error}=await sb.rpc('cash_expected',{p_date:d,p_scope:scope});if(!error)return +data}catch(e){}}return cashExpectedLocal(d,scope)}
+function vCash(){const T=today();const d=cashDate||T;const cl=S.closings||[];
+  const mine=cl.find(c=>c.date===d&&c.user_id===S.me.user_id),shopC=cl.find(c=>c.date===d&&!c.user_id);
+  const days=[...Array(8)].map((_,i)=>addDays(T,-i));
+  const res=c=>`<div class="card"><div class="kv"><span>${t('ccExpected')}</span><b class="num">${da(c.expected)}</b></div><div class="kv"><span>${t('ccCounted')}</span><b class="num">${da(c.counted)}</b></div>
+    <div class="kv"><span>${t('ccDiff')}</span><b class="num ${+c.diff===0?'grn':'red'}">${+c.diff>0?'+':''}${da(c.diff)}</b></div>${c.note?`<div class="kv"><span>${t('fNote')}</span><b>${esc(c.note)}</b></div>`:''}<div class="mute" style="font-size:12px;margin-top:4px">${t('ccClosedAt',tfmt(c.closed_at))}</div></div>`;
+  const form=scope=>`<div class="card" id="cf-${scope}"><div class="kv"><span>${t('ccExpected')}</span><b class="num" id="ce-${scope}">…</b></div>
+    <div class="f" style="margin-top:8px"><label>${t('ccCountedL',t('cur'))}</label><input class="big" id="cc-${scope}" type="number" inputmode="decimal" min="0" placeholder="0"></div>
+    <div class="f"><label>${t('fNote')}</label><input id="cn-${scope}" placeholder="${t('optional')}"></div><button class="btn w" onclick="doClose('${scope}')" ${writable()?'':'disabled'}>${t('ccCloseBtn')}</button></div>`;
+  afterRender.push(async()=>{for(const sc of ['me','shop']){const el=document.getElementById('ce-'+sc);if(el)el.innerHTML=da(await cashExpected(d,sc))}});
+  const hist=isOwner()?cl.slice().sort((a,b)=>(b.date+b.closed_at).localeCompare(a.date+a.closed_at)):cl.filter(c=>c.user_id===S.me.user_id);
+  return topBar(t('mCash'),t('dayNames')[new Date(d+'T12:00:00').getDay()]+' '+dfmt(d),true)+`<div class="wrap">
+  <div class="chips" style="margin-bottom:10px">${days.map(x=>`<button class="chip ${x===d?'on':''}" onclick="cashDate='${x}';render()">${x===T?t('cpHistToday'):dfmt(x).slice(0,5)}</button>`).join('')}</div>
+  <div class="sec"><h3>${t('ccMeT')}</h3></div>${mine?res(mine):form('me')}
+  ${isOwner()?`<div class="sec"><h3>${t('ccShopT')}</h3></div>${shopC?res(shopC):form('shop')}`:''}
+  ${hist.length?`<div class="sec"><h3>${t('ccHist')}</h3>${isOwner()?`<a onclick="printClosings()">${t('dqPrint')}</a>`:''}</div><div class="card list">${hist.map(c=>`<div class="it" style="cursor:default"><div class="av" style="background:${+c.diff===0?'var(--pri)':'var(--red)'};font-size:12px">${dfmt(c.date).slice(0,5)}</div><div class="mid"><b>${c.user_id?esc(who(c.user_id)):t('ccWholeShop')}</b><span>${t('ccExpected')} ${nf(c.expected)} · ${t('ccCounted')} ${nf(c.counted)}${c.note?' · '+esc(c.note):''}</span></div><div class="end"><b class="num ${+c.diff===0?'grn':'red'}">${+c.diff>0?'+':''}${da(c.diff)}</b></div></div>`).join('')}</div>`:''}
+  <p class="mute" style="font-size:12.5px;text-align:center">${t('ccHint')}</p></div>`}
+async function doClose(scope){if(!guard())return;const d=cashDate||today();const v=document.getElementById('cc-'+scope).value,note=document.getElementById('cn-'+scope).value.trim()||null;
+  if(v===''||+v<0)return toast(t('ccCountedL',t('cur')));
+  try{let r;if(MODE==='demo'){if((S.closings||[]).some(c=>c.date===d&&(scope==='shop'?!c.user_id:c.user_id===S.me.user_id)))throw new Error('already closed');
+      const e=cashExpectedLocal(d,scope);r={id:uid(),shop_id:S.shop.id,user_id:scope==='me'?S.me.user_id:null,date:d,expected:e,counted:+v,diff:+v-e,note,seen:scope==='shop'||+v===e,closed_at:new Date().toISOString()};
+      S.closings=S.closings||[];S.closings.push(r);B.save()}
+    else{const {data,error}=await sb.rpc('cash_close',{p_date:d,p_counted:+v,p_note:note,p_scope:scope});if(error)throw error;r=data;S.closings=S.closings||[];S.closings.push(r)}
+    render();toast(+r.diff===0?t('ccOk'):t('ccDiffT',da(r.diff)))}catch(e){dqErr(e)}}
+async function closingSeen(id){const c=(S.closings||[]).find(x=>x.id===id);try{if(MODE==='live')await sb.rpc('closing_seen',{p_id:id});if(c)c.seen=true;B.save()}catch(e){}}
+function printClosings(){const cl=(S.closings||[]).slice().sort((a,b)=>(b.date+b.closed_at).localeCompare(a.date+a.closed_at));
+  KhPrint.print(`<div class="psheet"><h1>${t('ccReport')}</h1><div style="font-size:18px;font-weight:600">${esc(S.shop.name)}</div><table style="margin-top:14px"><tr><th>${t('fDate')}</th><th>${t('kBy')}</th><th>${t('ccExpected')}</th><th>${t('ccCounted')}</th><th>${t('ccDiff')}</th><th>${t('fNote')}</th></tr>
+  ${cl.map(c=>`<tr><td>${dfmt(c.date)}</td><td>${c.user_id?esc(who(c.user_id)):t('ccWholeShop')}</td><td>${nf(c.expected)}</td><td>${nf(c.counted)}</td><td><b>${+c.diff>0?'+':''}${nf(c.diff)}</b></td><td>${esc(c.note||'')}</td></tr>`).join('')}</table><p style="font-size:12px">${t('pqAt',tfmt(new Date().toISOString()))}</p></div>`,'a4')}
+// ---------- 6.7 مساعدة ----------
+function helpWa(){const acc=(me_email||'').split('@')[0]||(S.shop&&S.shop.phone)||'—';
+  window.open(waUrl(ADMIN_WHATSAPP,t('waHelp',{shop:S.shop?S.shop.name:'—',acc,ver:APP_VERSION,mode:MODE})),'_blank','noopener')}
+// ======================= 6.5 العمل بدون إنترنت: طابور كتابة محلي (IndexedDB) =======================
+const KQ={db:null,
+  open(){return KQ.db?Promise.resolve(KQ.db):new Promise((ok,ko)=>{const r=indexedDB.open('khlass',1);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('queue'))d.createObjectStore('queue',{keyPath:'client_id'});if(!d.objectStoreNames.contains('cache'))d.createObjectStore('cache')};r.onsuccess=()=>{KQ.db=r.result;ok(KQ.db)};r.onerror=()=>ko(r.error)})},
+  async tx(store,mode,fn){const d=await KQ.open();return new Promise((ok,ko)=>{const t_=d.transaction(store,mode),st=t_.objectStore(store);const r=fn(st);t_.oncomplete=()=>ok(r&&r.result);t_.onerror=()=>ko(t_.error)})},
+  all(){return KQ.tx('queue','readonly',s=>s.getAll())},
+  put(item){return KQ.tx('queue','readwrite',s=>s.put(item))},
+  del(id){return KQ.tx('queue','readwrite',s=>s.delete(id))},
+  cacheSet(v){return KQ.tx('cache','readwrite',s=>s.put(v,'S'))},
+  cacheGet(){return KQ.tx('cache','readonly',s=>s.get('S'))}};
+let queueN=0,queueErr=0,syncing=false;
+const isNetErr=e=>!navigator.onLine||/Failed to fetch|NetworkError|Load failed|network/i.test(String(e&&(e.message||e)));
+async function refreshQueueCount(){try{const q=await KQ.all();queueN=q.length;queueErr=q.filter(x=>x.err).length}catch(e){queueN=0}}
+// a write made without internet: saved locally (⏳), shown at once, sent later with the same client_id
+async function enqueue(tb,row){const item={client_id:row.client_id||uid(),tb,row:{...row},at:new Date().toISOString(),err:null};item.row.client_id=item.client_id;await KQ.put(item);
+  const local={id:item.client_id,...item.row,created_by:S.me.user_id,created_at:item.at,void:false,_pending:true};if(tb==='payments'&&local.method==='cheque')local.cheque_status='pending';
+  S[tb].push(local);await refreshQueueCount();return local}
+async function mergeQueue(){try{for(const it of await KQ.all())if(!S[it.tb].some(x=>x.client_id===it.client_id||x.id===it.client_id))S[it.tb].push({id:it.client_id,...it.row,created_by:S.me&&S.me.user_id,created_at:it.at,void:false,_pending:true,_err:it.err})}catch(e){}}
+async function syncQueue(){if(syncing||!navigator.onLine)return;syncing=true;let sent=0;
+  try{const items=await KQ.all();for(const it of items){if(it.err&&!it.force)continue;
+      try{const row={...it.row};if(row.photo&&row.photo.startsWith('data:'))row.photo=await B.upload(row.photo);if(it.force)row.duplicate_override=true;
+        await B.addNow(it.tb,row);await KQ.del(it.client_id);sent++}
+      catch(e){if(isNetErr(e))break;if(/duplicate key|client_id/i.test(e.message||'')&&!/duplicate (ref|cheque)/.test(e.message||'')){await KQ.del(it.client_id);sent++;continue}
+        it.err=e.message||String(e);it.force=false;await KQ.put(it)}}}
+  finally{syncing=false}
+  await refreshQueueCount();
+  if(sent){S.invoices=S.invoices.filter(x=>!x._pending);S.payments=S.payments.filter(x=>!x._pending);if(MODE==='live'){try{await B.load()}catch(e){}}else await mergeQueue();render();toast(t('offSynced',sent))}
+  else render()}
+function queueSheet(){KQ.all().then(items=>{const b=sheet(t('offQueueT'),items.map(it=>`<div class="card"><div class="kv"><span>${it.tb==='payments'?t('paymentW'):it.row.kind==='return'?t('returnT'):t('goods')} · ${esc(supName(it.row.supplier_id))}</span><b class="num">${da(it.row.amount)}</b></div>
+    <div class="mute" style="font-size:12px">${tfmt(it.at)}${it.err?' · <span class="red">'+esc((KhDay.errKey(it.err)?t(KhDay.errKey(it.err)):it.err))+'</span>':' · ⏳'}</div>
+    ${it.err?`<div class="chips" style="margin-top:8px"><button class="chip on" data-f="${it.client_id}">${t('dpSaveAnyway')}</button><button class="chip" data-d="${it.client_id}">${t('offDrop')}</button></div>`:''}</div>`).join('')||`<div class="empty">✓</div>`);
+  b.querySelectorAll('[data-f]').forEach(x=>x.onclick=async()=>{const it=items.find(i=>i.client_id===x.dataset.f);it.err=null;it.force=true;await KQ.put(it);closeSheet();syncQueue()});
+  b.querySelectorAll('[data-d]').forEach(x=>x.onclick=async()=>{await KQ.del(x.dataset.d);S.invoices=S.invoices.filter(i=>i.id!==x.dataset.d);S.payments=S.payments.filter(i=>i.id!==x.dataset.d);await refreshQueueCount();closeSheetThen(render)})})}
+function netBar(){const on=navigator.onLine;if(MODE!=='live'&&on&&!queueN)return '';
+  return `<div onclick="${queueN?'queueSheet()':''}" style="font-size:11.5px;text-align:center;padding:3px 8px;background:${on?(queueErr?'#FFE4E5':'#E8F3EF'):'#FFEFD6'};color:${on?(queueErr?'#C22B30':'#0B7A5E'):'#A35F00'};${queueN?'cursor:pointer':''}">
+    ${on?'● '+t('offOnline'):'○ '+t('offOffline')}${queueN?' · '+t('offPending',queueN):''}${queueErr?' · ⚠️ '+queueErr:''}</div>`}
+addEventListener('online',()=>{render();syncQueue()});addEventListener('offline',()=>render());
+setInterval(()=>{if(queueN&&navigator.onLine)syncQueue()},30000);
+
+function demoMoney(D){KhDay.demo.backfillDocs(D);D.closings=D.closings||[]}
 async function vAuditLoad(){await new Promise(r=>setTimeout(r,0));
   if(MODE==='demo'){vAudit.rows=[...S.invoices.map(x=>({...x,t:'i'})),...S.payments.map(x=>({...x,t:'p'}))].flatMap(e=>{const a=[{at:e.created_at,action:'insert',e}];if(e.void)a.push({at:e.voided_at||e.created_at,action:'void',e});return a}).sort((a,b)=>b.at.localeCompare(a.at)).slice(0,150)}
   else{const {data}=await sb.from('audit').select('*').order('at',{ascending:false}).limit(200);vAudit.rows=(data||[]).map(r=>{const e={...(r.new_row||r.old_row),t:r.tbl==='payments'?'p':r.tbl==='invoices'?'i':'s'};const o=r.old_row||{},n=r.new_row||{};let act=r.action;if(act==='update'){if(n.void&&!o.void)act='void';else if(n.cheque_status!==o.cheque_status)act=n.cheque_status==='cashed'?'cashed':'bounced';else if(n.wa_sent_at!==o.wa_sent_at)act='wa'}return {at:r.at,action:act,e,by:r.by_user,tbl:r.tbl,old:r.old_row}})}
@@ -998,7 +1145,7 @@ function invForm(sid,pre={}){if(!guard())return;
   <button class="btn w" id="isave">${t('save')}</button></form>`);
   const F=b.querySelector('#if');let photo=null,ai=false,k=kind;
   const setDue=()=>{const s=S.suppliers.find(x=>x.id===F.supplier_id.value);if(s&&F.date.value)F.due_date.value=addDays(F.date.value,+s.term_days||0)};
-  const chkDup=()=>{const r=F.ref.value.trim().toLowerCase();const d=r&&S.invoices.find(i=>!i.void&&i.supplier_id===F.supplier_id.value&&(i.ref||'').toLowerCase()===r);
+  const chkDup=()=>{const r=KhDay.normRef(F.ref.value);const d=r.length>=2&&S.invoices.find(i=>!i.void&&i.supplier_id===F.supplier_id.value&&i.kind===k&&KhDay.normRef(i.ref)===r);
     b.querySelector('#dup').innerHTML=d?`<div class="alert a-amb" style="cursor:default"><div class="ic">⚠️</div><div><b>${t('dupTitle')}</b><span>${t('dupS',dfmt(d.date),da(d.amount))}</span></div></div>`:''};
   F.supplier_id.onchange=()=>{setDue();chkDup()};F.date.onchange=setDue;F.ref.oninput=chkDup;setDue();
   F.querySelectorAll('.seg button').forEach(x=>x.onclick=()=>{k=x.dataset.k;F.querySelectorAll('.seg button').forEach(y=>y.classList.toggle('on',y===x));b.parentNode.querySelector('h2').textContent=k==='return'?t('retTitle'):t('goodsTitle');b.querySelector('#duef').style.display=k==='return'?'none':''});
@@ -1012,9 +1159,11 @@ function invForm(sid,pre={}){if(!guard())return;
   b.querySelector('#phb').onclick=()=>pickPhoto(u=>{photo=u;if(MODE==='live')runAI(u);else{showPhoto(u,false);b.querySelector('#aiout').textContent=t('aiLiveOnly')}});
   const sm=b.querySelector('#sample');if(sm)sm.onclick=()=>{const s=S.suppliers[0];const inv={supplier:s.name,ref:'BL-'+(4000+Math.floor(Math.random()*900)),date:today(),total:Math.round((20000+Math.random()*90000)/10)*10};const u=sampleInvoice(inv);photo=u;showPhoto(u,true);setTimeout(()=>fill({...inv,confidence:.97}),1800)};
   F.onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(F));const btn=b.querySelector('#isave');btn.disabled=true;btn.textContent=t('saving');
-    try{const p=photo?await B.upload(photo):null;
-      const row={supplier_id:f.supplier_id,kind:k,amount:+f.amount,ref:f.ref.trim()||null,date:f.date,due_date:k==='invoice'?(f.due_date||null):null,note:f.note.trim()||null,photo:p,ai};
-      await B.add('invoices',row);closeSheetThen(render);toast(k==='return'?t('retSaved'):t('goodsSaved',da(newBal(row.supplier_id))))}catch(err){btn.disabled=false;btn.textContent=t('save');toast(t('err',err.message))}}}
+    try{const row={supplier_id:f.supplier_id,kind:k,amount:+f.amount,ref:f.ref.trim()||null,date:f.date,due_date:k==='invoice'?(f.due_date||null):null,note:f.note.trim()||null,photo:null,ai,photo_hash:photo?await photoHash(photo):null};
+      const dup=invDuplicate(row);if(dup){if(!(await dupAsk(dup.i,'i',dup.why))){btn.disabled=false;btn.textContent=t('save');return}row.duplicate_override=true}
+      row.photo=photo?await B.uploadSafe(photo):null;
+      try{await B.add('invoices',row)}catch(err){const o=/duplicate ref/.test(err.message||'')&&S.invoices.find(i=>i.supplier_id===row.supplier_id&&i.kind===row.kind&&!i.void&&KhDay.normRef(i.ref)===KhDay.normRef(row.ref));
+        if(o&&await dupAsk(o,'i','ref')){row.duplicate_override=true;await B.add('invoices',row)}else throw err}closeSheetThen(render);toast(k==='return'?t('retSaved'):t('goodsSaved',da(newBal(row.supplier_id))))}catch(err){btn.disabled=false;btn.textContent=t('save');toast(t('err',err.message))}}}
 function newBal(sid){compute();return C.sup[sid].bal}
 function sampleInvoice(v){const c=document.createElement('canvas');c.width=600;c.height=760;const x=c.getContext('2d');x.fillStyle='#fdfcf8';x.fillRect(0,0,600,760);x.fillStyle='#222';x.font='bold 30px sans-serif';x.fillText(v.supplier,40,70);x.font='18px sans-serif';x.fillStyle='#555';x.fillText('BON DE LIVRAISON  N° '+v.ref,40,110);x.fillText('Date : '+dfmt(v.date),40,140);x.fillText('Client : '+(S.shop?S.shop.name:''),40,170);
   x.strokeStyle='#999';x.beginPath();x.moveTo(40,200);x.lineTo(560,200);x.stroke();const items=[['Article A',12],['Article B',24],['Article C',6],['Article D',18]];let y=240;let rest=v.total;
@@ -1048,9 +1197,11 @@ function payForm(sid,pre={}){if(!guard())return;
   F.onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(F));const btn=b.querySelector('#psave');
     if(method==='cheque'&&!f.cheque_no.trim())return toast(t('enterChq'));
     btn.disabled=true;btn.textContent=t('saving');
-    try{const p=photo?await B.upload(photo):null;
+    try{const p=photo?await B.uploadSafe(photo):null;
       const row={supplier_id:f.supplier_id,amount:+f.amount,date:f.date,method,invoice_id:f.invoice_id||null,receiver_name:f.receiver_name.trim()||null,note:f.note.trim()||null,photo:p,signature:sig.empty()?null:sig.data()};
       if(method==='cheque')Object.assign(row,{cheque_no:f.cheque_no.trim(),bank:f.bank.trim()||null,cheque_due:f.cheque_due||f.date,cheque_status:'pending'});
+      if(pre.replaces)row.replaces_payment_id=pre.replaces;if(photo)row.photo_hash=await photoHash(photo);
+      if(method==='cheque'){const o=chequeDuplicate(row.cheque_no,row.bank);if(o){if(!(await dupAsk(o,'p','cheque'))){btn.disabled=false;btn.textContent=t('savePay');return}row.duplicate_override=true}}
       const r=await B.add('payments',row);
       if(pre.onSaved)try{await pre.onSaved(r);toast(t('dqServedT'))}catch(err){dqErr(err)}   // payment made from the collection-day screen closes its ticket
       render();replaceSheet(t('paySaved'),paidView(r));bindPaid(r)}catch(err){btn.disabled=false;btn.textContent=t('savePay');toast(t('err',err.message))}}}
@@ -1088,12 +1239,13 @@ async function rotate(id,ok){if(!guard())return;if(!ok){replaceSheet(t('newLinkQ
 async function openEntry(tp,id){
   const e=(tp==='p'?S.payments:S.invoices).find(x=>x.id===id);if(!e)return;const s=S.suppliers.find(x=>x.id===e.supplier_id)||{};
   const kv=(k,v)=>v?`<div class="kv"><span>${k}</span><b>${v}</b></div>`:'';
-  const CS={pending:`<span class="pill p-amb">${t('notCashed')}</span>`,cashed:`<span class="pill p-grn">${t('chqStatus').cashed}</span>`,bounced:`<span class="pill p-red">${t('rejected')}</span>`};
+  const CS={pending:`<span class="pill p-amb">${t('chqStatus').pending}</span>`,deposited:`<span class="pill p-blu">🏦 ${t('chqStatus').deposited}</span>`,cashed:`<span class="pill p-grn">${t('chqStatus').cashed}</span>`,bounced:`<span class="pill p-red">${t('rejected')}</span>`};
   const b=sheet(tp==='p'?t('payDetails'):e.kind==='return'?t('retDetails'):t('goodsDetails'),`
   ${e.void?`<div class="alert a-red" style="cursor:default"><div class="ic">🚫</div><div><b>${t('voidedOp')}</b><span>${esc(e.void_reason||'')} · ${tfmt(e.voided_at)}</span></div></div>`:''}
   <div style="text-align:center;margin:6px 0 14px"><div class="num" style="font-size:30px;font-weight:700">${da(e.amount)}</div><div class="mute">${esc(s.name||'')}</div></div>
+  ${!e.collection_id&&e.receipt_no?`<div style="text-align:center;margin:-6px 0 12px"><button class="chip" onclick="printEntry('${tp}','${e.id}')">🧾 ${ltr(esc(e.receipt_no))}</button></div>`:''}
   ${e.collection_id&&(S.collections||[]).some(c=>c.id===e.collection_id)?`<div style="text-align:center;margin:-6px 0 12px"><button class="chip" onclick="printReceipt('${e.collection_id}','all')">${t('ccOpenReceipt',esc((S.collections.find(c=>c.id===e.collection_id)||{}).receipt_no||''))}</button></div>`:''}
-  <div class="card">${kv(t('fDate'),dfmt(e.date))}${tp==='p'?kv(t('kMethod'),meth(e.method)):kv(t('kRef'),esc(e.ref||'—'))}${kv(t('fChqNo'),esc(e.cheque_no||''))}${kv(t('fBank'),esc(e.bank||''))}${kv(t('kCashDate'),dfmt(e.cheque_due))}
+  <div class="card">${kv(t('rcNo'),e.receipt_no?ltr(esc(e.receipt_no)):(e._pending?'⏳':''))}${kv(t('fDate'),dfmt(e.date))}${tp==='p'?kv(t('kMethod'),meth(e.method)):kv(t('kRef'),esc(e.ref||'—'))}${kv(t('fChqNo'),esc(e.cheque_no||''))}${kv(t('fBank'),esc(e.bank||''))}${kv(t('kCashDate'),dfmt(e.cheque_due))}
    ${e.cheque_status?kv(t('kChqStatus'),CS[e.cheque_status]):''}
    ${kv(t('fDue'),dfmt(e.due_date))}${kv(t('receiver'),esc(e.receiver_name||''))}${kv(t('fNote'),esc(e.note||''))}${kv(t('kBy'),esc(who(e.created_by))+' · '+tfmt(e.created_at))}${e.ai?kv(t('kRead'),t('aiReadV')):''}${tp==='p'?kv(t('kWa'),e.wa_sent_at?t('waSentAt',tfmt(e.wa_sent_at)):t('notSent')):''}</div>
   ${e.signature?`<div class="card"><div class="mute" style="font-size:13px;margin-bottom:6px">${t('receiverSig')}</div><img src="${e.signature}" style="width:100%;max-height:130px;object-fit:contain"></div>`:''}
@@ -1102,10 +1254,10 @@ async function openEntry(tp,id){
   ${(S.disputes||[]).filter(d=>d.ref_id===e.id).map(d=>`<div class="alert ${d.status==='open'?'a-red':'a-blu'}" onclick="closeSheetThen(()=>go('disputes'))"><div class="ic">⚠️</div><div><b>${t('dsReasons')[d.reason]} · ${t('dsSt')[d.status]}</b><span>${esc(d.note||'')}${d.resolution_note?' · '+t('dsAnswer',esc(d.resolution_note)):''}</span></div></div>`).join('')}
   ${tp==='p'&&!e.void?mgrBtn(e.supplier_id,e.collection_id?'c':'p',e.collection_id||e.id):''}
   ${tp==='p'&&!e.void?waBtn(receiptHref(e),e.wa_sent_at?t('resendReceiptWa'):t('sendReceiptWa'),`markWa('${e.id}')`)+'<div style="height:8px"></div>':''}
-  ${isOwner()&&e.cheque_status==='pending'&&!e.void&&writable()?`<div class="grid2"><button class="btn sec2" onclick="chq('${id}','cashed')">${t('cashedBtn')}</button><button class="btn dang" onclick="chq('${id}','bounced')">${t('rejectedBtn')}</button></div><div style="height:8px"></div>`:''}
+  ${tp==='p'?chqButtons(e):''}
   ${isOwner()&&!e.void&&writable()?`<button class="btn ghost w" style="color:var(--red)" onclick="voidEntry('${tp}','${id}')">${t('voidThis')}</button><p class="mute" style="font-size:12px;text-align:center">${t('voidHint')}</p>`:''}`);
   if(e.photo){const u=await B.url(e.photo);if(u)b.querySelector('#phv').innerHTML=`<div class="card"><div class="mute" style="font-size:13px;margin-bottom:6px">${tp==='p'?t('receiptImg'):t('invoiceImg')}</div><a href="${u}" target="_blank"><img class="ph" src="${u}"></a></div>`}}
-async function chq(id,st){if(!guard())return;try{await B.upd('payments',id,{cheque_status:st});closeSheetThen(render);toast(st==='cashed'?t('chqCashedT'):t('chqBouncedT'))}catch(e){toast(t('err',e.message))}}
+async function chq(id,st){if(!guard())return;try{await B.upd('payments',id,{cheque_status:st});closeSheetThen(render);toast(st==='cashed'?t('chqCashedT'):st==='deposited'?t('chqDepositedT'):t('chqBouncedT'))}catch(e){toast(t('err',e.message))}}
 function voidEntry(tp,id){if(!guard())return;const b=replaceSheet(t('voidTitle'),`<p>${t('voidReasonP')}</p><div class="f"><input id="vr" placeholder="${t('voidPh')}"></div><button class="btn dang w" id="vb">${t('confirmVoid')}</button>`);
   b.querySelector('#vb').onclick=async()=>{const r=b.querySelector('#vr').value.trim();if(!r)return toast(t('writeReason'));try{await B.upd(tp==='p'?'payments':'invoices',id,{void:true,void_reason:r});closeSheetThen(render);toast(t('voidedT'))}catch(e){toast(t('err',e.message))}}}
 async function openAck(id){const a=S.acks.find(x=>x.id===id);if(!a)return;compute();const x=C.sup[a.supplier_id];
@@ -1326,14 +1478,14 @@ function renderAuthOnboard(){
   <div class="card" style="color:var(--ink)"><form id="ob"><div class="f"><label>${t('shopNew')}</label><input name="shop" placeholder="${t('shopPh')}"></div><div class="f"><label>${t('orCode')}</label><input name="code" inputmode="numeric" maxlength="6"></div><button class="btn w">${t('continue')}</button></form>
   <p style="text-align:center"><a style="color:var(--pri);font-weight:600" href="collector.html">${t('cpOpenPortal')}</a></p><p style="text-align:center"><a style="color:var(--mute);cursor:pointer" onclick="logout()">${t('logout')}</a></p></div></div>`;
   $('#ob').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));try{const r=f.code?await sb.rpc('join_shop',{p_code:f.code}):await sb.rpc('create_shop',{p_name:f.shop||t('myShop')});if(r.error)throw (/bad code/.test(r.error.message)?new Error(t('errBadCode')):r.error);await afterLogin()}catch(err){toast(err.message)}}}
-async function afterLogin(){const {data}=await sb.auth.getUser();me_id=data.user&&data.user.id;if(!me_id)return render();await regDevice();await B.load();if(await toCollector())return;subscribe();render()}
+async function afterLogin(){const {data}=await sb.auth.getUser();me_id=data.user&&data.user.id;me_email=data.user&&data.user.email;if(!me_id)return render();await regDevice();await B.load();if(await toCollector())return;subscribe();render()}
 // a collector account (not a shop member) belongs in collector.html
 async function toCollector(){if(S.me||!sb)return false;try{const {data}=await sb.rpc('my_collector');if(data){location.href='collector.html';return true}}catch(e){}return false}
 async function logout(){if(sb)await sb.auth.signOut();me_id=null;devBlocked=false;S={shop:null,me:null,suppliers:[],invoices:[],payments:[],acks:[],members:[]};MODE=null;LS.set('kh_mode',null);location.hash='';render()}
 let chan=null,reloadT=null;
 function subscribe(){if(chan||!sb)return;chan=sb.channel('kh');
   const ackMsg=a=>(a.status==='ok'?'✅ '+t('ackConfirmed',supName(a.supplier_id)):'⚠️ '+t('disputeTitle',supName(a.supplier_id)));
-  ['invoices','payments','suppliers','acks','shops','collection_days','queue_tickets','appointments','payment_confirmations','disputes'].forEach(tb=>chan.on('postgres_changes',{event:'*',schema:'public',table:tb},p=>{
+  ['invoices','payments','suppliers','acks','shops','collection_days','queue_tickets','appointments','payment_confirmations','disputes','cash_closings'].forEach(tb=>chan.on('postgres_changes',{event:'*',schema:'public',table:tb},p=>{
     if(p.eventType==='INSERT'&&p.new&&p.new.created_by&&p.new.created_by!==me_id&&['invoices','payments','acks'].includes(tb)){const m=tb==='payments'?t('rtPay',who(p.new.created_by),da(p.new.amount),supName(p.new.supplier_id)):tb==='acks'?ackMsg(p.new):t('rtGoods',da(p.new.amount),supName(p.new.supplier_id));toast(m,4000);try{if(document.hidden&&Notification.permission==='granted')new Notification(t('brand'),{body:m,icon:'icon-192.png'})}catch(e){}}
     else if(p.eventType==='INSERT'&&tb==='acks'){toast(ackMsg(p.new),4000)}
     else if(p.eventType==='INSERT'&&(tb==='payment_confirmations'||tb==='disputes')){const m=tb==='disputes'?'⚠️ '+t('mDisputes')+' · '+supName(p.new.supplier_id):p.new.status==='missing'?t('cfMissingT',supName(p.new.supplier_id)):t('cfReceivedT',supName(p.new.supplier_id));toast(m,5000);try{if(document.hidden&&Notification.permission==='granted')new Notification(t('brand'),{body:m,icon:'icon-192.png'})}catch(e){}}
@@ -1343,7 +1495,8 @@ async function boot(){
   if(MODE==='live'){if(!SB_URL||!window.supabase){MODE=null;return render()}
     // x-device-id is checked by the database (can_write) on every write
     if(!sb)sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true},global:{headers:{'x-device-id':DEVICE_ID}}});
-    const {data}=await sb.auth.getSession();me_id=data.session&&data.session.user.id;if(me_id){try{await regDevice();await B.load();if(await toCollector())return;subscribe()}catch(e){toast(t('loadFail',e.message))}}
+    const {data}=await sb.auth.getSession();me_id=data.session&&data.session.user.id;me_email=data.session&&data.session.user.email;if(me_id){try{await regDevice();await B.load();if(await toCollector())return;subscribe()}catch(e){if(!(await B.loadCache()))toast(t('loadFail',e.message))}}
+    refreshQueueCount().then(()=>{if(queueN)syncQueue()});
     try{if('Notification'in window&&Notification.permission==='default'&&S.me&&S.me.role==='owner')setTimeout(()=>Notification.requestPermission(),4000)}catch(e){}}
   else if(MODE==='demo')await B.load();
   render()}

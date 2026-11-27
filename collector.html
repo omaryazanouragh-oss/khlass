@@ -105,7 +105,7 @@ const C={
     if(MODE==='demo'){const D=LS.get('kh_demo',null);if(!D||!D.collectors)return null;const me=D.collectors.find(c=>c.user_id==='demo-collector');if(!me)return null;const act=isActiveShop(D.shop);
       return {me,links:D.links.filter(l=>l.collector_id===me.id).map(l=>{const s=D.suppliers.find(x=>x.id===l.supplier_id),on=l.status==='active'&&act;
         return {link_id:l.id,status:l.status,shop:{id:D.shop.id,name:D.shop.name,city:D.shop.city,phone:D.shop.phone,active:act},supplier:{id:s.id,name:s.name,collection_mode:s.collection_mode||'queue'},settings:D.settings?{...D.settings,gps:!!D.settings.gps_check&&D.settings.gps_lat!=null}:null,today:on?KhDay.demo.linkToday(D,l):null,manager_phone:l.status==='active'?s.manager_phone||null:null,manager_pending:l.status==='active'?s.manager_phone_suggested||null:null,
-          balance:on?demoBalance(D,s.id):null,pending_cheques:on?D.payments.filter(p=>p.supplier_id===s.id&&!p.void&&p.method==='cheque'&&p.cheque_status==='pending').reduce((a,p)=>a+ +p.amount,0):null}})}}
+          balance:on?demoBalance(D,s.id):null,pending_cheques:on?D.payments.filter(p=>p.supplier_id===s.id&&!p.void&&p.method==='cheque'&&(p.cheque_status==='pending'||p.cheque_status==='deposited')).reduce((a,p)=>a+ +p.amount,0):null}})}}
     const {data,error}=await sb.rpc('collector_home');if(error)throw error;return data},
   async statement(linkId){
     if(MODE==='demo'){const D=LS.get('kh_demo',null),l=D.links.find(x=>x.id===linkId),s=D.suppliers.find(x=>x.id===l.supplier_id);if(l.status!=='active'||!isActiveShop(D.shop))return null;
@@ -257,7 +257,7 @@ async function openStatement(linkId){
   let run=+D.supplier.opening||0;const rows=ev.map(e=>{run+=(e.t==='p'||e.kind==='return'?-1:1)*e.amount;return [e,run]});
   sheet(D.supplier.name,`<div class="hero"><small>${esc(D.shop.name)}</small><div class="big num">${da(run)}</div><small>${t('stUpdated',dfmt(String(D.at).slice(0,10)))}</small></div>
   <div class="card"><b>${t('stAll')}</b>${rows.reverse().map(([e,r])=>{const cr=e.t==='p'||e.kind==='return';return `<div class="row"><div class="dot" style="background:${e.t==='p'?'#FFF4DC':e.kind==='return'?'#EEF2FF':'#E4F5EF'}">${e.t==='p'?(e.method==='cheque'?'🏦':'💸'):e.kind==='return'?'↩️':'📦'}</div>
-    <div style="flex:1;min-width:0"><b style="font-size:13.5px">${e.t==='p'?t('payTitle',meth(e.method)+(e.cheque_no?t('numPrefix')+esc(e.cheque_no):'')):e.kind==='return'?t('pRet',esc(e.ref||'')):t('pInv',esc(e.ref||''))}</b><div class="mute" style="font-size:12px">${dfmt(e.date)}${e.receiver?t('takenBy',esc(e.receiver)):''}${e.cheque_status==='pending'?` · <span class="pill p-amb">${t('stCashOn',dfmt(e.cheque_due))}</span>`:''}</div></div>
+    <div style="flex:1;min-width:0"><b style="font-size:13.5px">${e.t==='p'?t('payTitle',meth(e.method)+(e.cheque_no?t('numPrefix')+esc(e.cheque_no):'')):e.kind==='return'?t('pRet',esc(e.ref||'')):t('pInv',esc(e.ref||''))}</b><div class="mute" style="font-size:12px">${dfmt(e.date)}${e.receiver?t('takenBy',esc(e.receiver)):''}${(e.cheque_status==='pending'||e.cheque_status==='deposited')?` · <span class="pill p-amb">${t('stCashOn',dfmt(e.cheque_due))}</span>`:''}</div></div>
     <div style="text-align:end"><b class="num ${cr?'grn':''}">${nf(e.amount,cr?'−':'+')}</b><div class="mute num" style="font-size:11.5px">${nf(r)}</div></div></div>`}).join('')}
     ${+D.supplier.opening?`<div class="row"><div class="dot" style="background:#EEF1F0">📒</div><div style="flex:1">${t('openingBal')}</div><b class="num">${nf(D.supplier.opening)}</b></div>`:''}</div>`)}
 

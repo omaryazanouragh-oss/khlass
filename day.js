@@ -148,7 +148,7 @@ function meters(a,b,c,d){const r=x=>x*Math.PI/180;return 2*6371000*Math.asin(Mat
 // رسائل الأخطاء (رموز قاعدة البيانات ← مفتاح الترجمة)
 const ERR=[['queue full','dqErrFull'],['already','dqErrAlready'],['day closed','dqErrClosed'],['not today','dqErrNotToday'],['too early','dqErrEarly'],['bad token','dqErrToken'],
   ['gps required','dqErrGps'],['too far','dqErrFar'],['manual mode','dqErrManual'],['use appointment','dqErrUseAppt'],['slot taken','dqErrTaken'],['slot invalid','dqErrSlot'],
-  ['appts full','dqErrApptsFull'],['cheque number required','enterChq'],['empty collection','ccErrEmpty'],['bad amount','ccErrAmount'],['bad ticket','dqErrFinal'],['collector not approved','trErrNotApproved'],['bad phone','trErrPhone'],['link inactive','cpBlocked'],['shop inactive','readOnly'],['carry choice required','dqErrCarry'],['ticket final','dqErrFinal'],['no settings','cpNoSettings'],['device','devBlockedT']];
+  ['appts full','dqErrApptsFull'],['cheque number required','enterChq'],['empty collection','ccErrEmpty'],['bad amount','ccErrAmount'],['bad ticket','dqErrFinal'],['collector not approved','trErrNotApproved'],['duplicate ref','dpErrRef'],['duplicate cheque','dpErrCheque'],['already closed','ccAlready'],['bad cheque transition','dqErrFinal'],['bad replacement','dqErrFinal'],['bad phone','trErrPhone'],['link inactive','cpBlocked'],['shop inactive','readOnly'],['carry choice required','dqErrCarry'],['ticket final','dqErrFinal'],['no settings','cpNoSettings'],['device','devBlockedT']];
 function errKey(msg){const m=String(msg||'');const f=ERR.find(([c])=>m.includes(c));return f?f[1]:null}
 
 // ======================= المرحلة 4: التحصيل مع الإرجاع (نسخة تجريبية من collection_create) =======================
@@ -158,7 +158,8 @@ demo.collect=function(D,a,by){memberWrite(D);init(D);D.collections=D.collections
   let tk=null,ap=null,col=a.collector||null;
   if(a.ticket){tk=D.tickets.find(t=>t.id===a.ticket&&t.supplier_id===s.id);if(!tk||!ACTIVE.includes(tk.status))fail('bad ticket');if((D.days.find(d=>d.id===tk.day_id)||{}).status==='closed')fail('day closed');col=col||tk.collector_id}
   if(a.appt){ap=D.appts.find(x=>x.id===a.appt&&x.supplier_id===s.id);if(!ap||ap.status!=='booked')fail('bad appointment');col=col||ap.collector_id}
-  let paid=0;for(const p of pays){const m=p.method||'cash';if(!(+p.amount>0))fail('bad amount');if(!['cash','cheque','transfer','ccp'].includes(m))fail('bad method');if(m==='cheque'&&!String(p.cheque_no||'').trim())fail('cheque number required');paid+=+p.amount}
+  let paid=0;for(const p of pays){const m=p.method||'cash';if(!(+p.amount>0))fail('bad amount');if(!['cash','cheque','transfer','ccp'].includes(m))fail('bad method');if(m==='cheque'&&!String(p.cheque_no||'').trim())fail('cheque number required');if(m==='cheque'&&!p.duplicate_override&&demo.dupCheque(D,p.cheque_no,p.bank))fail('duplicate cheque');paid+=+p.amount}
+  if(a.ret&&!a.ret.duplicate_override&&demo.dupRef(D,s.id,'return',a.ret.ref))fail('duplicate ref');
   const ret=a.ret?+a.ret.amount:0;if(a.ret&&!(ret>0))fail('bad amount');if(paid<=0&&ret<=0)fail('empty collection');
   const bal0=balance(D,s.id),T=todayIso(),yr=+T.slice(0,4),now=new Date().toISOString(),id=uid();
   D.receiptSeq=D.receiptSeq||{};const n=D.receiptSeq[yr]=(D.receiptSeq[yr]||0)+1;const no='C-'+yr+'-'+String(n).padStart(6,'0');
@@ -166,9 +167,9 @@ demo.collect=function(D,a,by){memberWrite(D);init(D);D.collections=D.collections
   D.collections.push({id,confirm_token:uid().replace(/-/g,'').slice(0,24),shop_id:D.shop.id,supplier_id:s.id,collector_id:col,day_id:tk?tk.day_id:null,ticket_id:a.ticket||null,appointment_id:a.appt||null,receipt_no:no,receiver_name:a.receiver||null,signature:a.signature||null,
     total_paid:paid,total_returned:ret,balance_before:bal0,balance_after:bal0-paid-ret,note:a.note||null,created_by:by,created_at:now});
   let first=null;
-  for(const p of pays){const m=p.method||'cash',r={id:uid(),confirm_token:uid().replace(/-/g,'').slice(0,24),shop_id:D.shop.id,supplier_id:s.id,invoice_id:null,amount:+p.amount,date:T,method:m,receiver_name:a.receiver||null,signature:a.signature||null,photo:null,note:a.note||null,void:false,collection_id:id,created_by:by,created_at:now};
-    if(m==='cheque')Object.assign(r,{cheque_no:String(p.cheque_no).trim(),bank:p.bank||null,cheque_due:p.cheque_due||T,cheque_status:'pending'});D.payments.push(r);first=first||r}
-  if(ret>0)D.invoices.push({id:uid(),shop_id:D.shop.id,supplier_id:s.id,kind:'return',ref:a.ret.ref||null,amount:ret,date:T,due_date:null,note:a.ret.note||null,photo:a.ret.photo||null,items:a.ret.items||null,ai:false,void:false,collection_id:id,created_by:by,created_at:now});
+  for(const p of pays){const m=p.method||'cash',r={id:uid(),confirm_token:uid().replace(/-/g,'').slice(0,24),shop_id:D.shop.id,supplier_id:s.id,invoice_id:null,amount:+p.amount,date:T,method:m,receiver_name:a.receiver||null,signature:a.signature||null,photo:null,note:a.note||null,void:false,collection_id:id,created_by:by,created_at:now,receipt_no:demo.nextDoc(D,'P'),duplicate_override:!!p.duplicate_override,photo_hash:p.photo_hash||null};
+    if(m==='cheque')Object.assign(r,{cheque_no:String(p.cheque_no).trim(),bank:p.bank||null,cheque_due:p.cheque_due||T,cheque_status:'pending',cheque_status_at:now});D.payments.push(r);first=first||r}
+  if(ret>0)D.invoices.push({id:uid(),shop_id:D.shop.id,supplier_id:s.id,kind:'return',ref:a.ret.ref||null,amount:ret,date:T,due_date:null,note:a.ret.note||null,photo:a.ret.photo||null,items:a.ret.items||null,ai:false,void:false,collection_id:id,created_by:by,created_at:now,receipt_no:demo.nextDoc(D,'R'),duplicate_override:!!a.ret.duplicate_override,photo_hash:a.ret.photo_hash||null});
   if(tk)Object.assign(tk,{status:'served',served_at:now,paid_amount:paid,payment_id:first&&first.id});
   if(ap)Object.assign(ap,{status:'done',paid_amount:paid,payment_id:first&&first.id});
   return {id,receipt_no:no,total_paid:paid,total_returned:ret,balance_before:bal0,balance_after:bal0-paid-ret}};
@@ -185,6 +186,16 @@ demo.receipts=function(D,uidCol){const c=(D.collectors||[]).find(x=>x.user_id===
 demo.verify=function(D,id){const r=receiptOf(D,id);if(!r)return null;return {receipt_no:r.receipt_no,at:r.at,shop:r.shop.name,city:r.shop.city,supplier:r.supplier,receiver:r.receiver,total_paid:r.total_paid,total_returned:r.total_returned,voided:r.payments.some(p=>p.void)||!!(r.ret&&r.ret.void)}};
 demo.doorInfo=function(D,code,uidCol){if(!D.shop||D.shop.door_code!==code)return null;const c=D.collectors.find(x=>x.user_id===uidCol);const ls=D.links.filter(l=>c&&l.collector_id===c.id&&l.status==='active');if(!ls.length)return null;
   const st=D.settings||{};return {shop_id:D.shop.id,shop:D.shop.name,gps:!!st.gps_check&&st.gps_lat!=null,links:ls.map(l=>l.id)}};
+
+// ======================= المرحلة 6: أرقام الوصولات والتكرار (نسخة تجريبية من 7_money.sql) =======================
+// BL-1234 = BL1234 = N°1234 = 1234
+function normRef(v){return String(v||'').toUpperCase().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[ÉÈÊ]/g,'E').replace(/[^A-Z0-9]/g,'').replace(/^(FACTURE|FACT|BON|BL|NO|FA|AV|F|N|R)(?=[0-9])/,'').replace(/^0+(?=[0-9])/,'')}
+demo.nextDoc=function(D,kind){D.docSeq=D.docSeq||{};const yr=todayIso().slice(0,4),k=kind+yr;D.docSeq[k]=(D.docSeq[k]||0)+1;return kind+'-'+yr+'-'+String(D.docSeq[k]).padStart(6,'0')};
+// numbers for demo rows made before this phase (in the order they were recorded)
+demo.backfillDocs=function(D){for(const [rows,kind,f] of [[D.payments,'P',()=>true],[D.invoices,'R',i=>i.kind==='return']]){
+  rows.filter(x=>f(x)&&!x.receipt_no).sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))).forEach(x=>{const yr=String(x.created_at||todayIso()).slice(0,4);D.docSeq=D.docSeq||{};const k=kind+yr;D.docSeq[k]=(D.docSeq[k]||0)+1;x.receipt_no=kind+'-'+yr+'-'+String(D.docSeq[k]).padStart(6,'0')})}};
+demo.dupCheque=(D,no,bank)=>!!normRef(no)&&(D.payments||[]).some(p=>p.method==='cheque'&&!p.void&&!p._pending&&normRef(p.cheque_no)===normRef(no)&&String(p.bank||'').trim().toUpperCase()===String(bank||'').trim().toUpperCase());
+demo.dupRef=(D,sid,kind,ref)=>normRef(ref).length>=2&&(D.invoices||[]).some(i=>i.supplier_id===sid&&i.kind===kind&&!i.void&&!i._pending&&normRef(i.ref)===normRef(ref));
 
 // ======================= ثقة المورد (نسخة تجريبية من 6_trust.sql) =======================
 const tok24=()=>uid().replace(/-/g,'').slice(0,24);
@@ -233,7 +244,7 @@ const KhPrint={
       #print table{width:100%;border-collapse:collapse}#print td,#print th{padding:2px 0;vertical-align:top;text-align:start;border:0}#print td.n{text-align:end;white-space:nowrap;padding-inline-start:6px}
       #print tr.tot td{border-top:1px dashed #000;padding-top:4px}#print tr.v td{text-decoration:line-through}#print table.bal{margin-top:8px;border-top:1px solid #000}
       #print table.it th{font-size:.9em;border-bottom:1px solid #999}#print .rsig{margin-top:8px}#print .rsig img{max-width:100%;max-height:22mm;display:block;margin:2px auto}#print .rsig .line{border-bottom:1px solid #000;height:12mm}
-      #print .qr svg{width:24mm;height:24mm;margin-top:8px}#print .ft{margin-top:6px;font-size:.85em;color:#333}
+      #print .stamp{border:3px solid #C22B30;color:#C22B30;font-weight:800;font-size:1.8em;text-align:center;transform:rotate(-8deg);margin:10px 8%;padding:4px;border-radius:6px;letter-spacing:2px}#print .qr svg{width:24mm;height:24mm;margin-top:8px}#print .ft{margin-top:6px;font-size:.85em;color:#333}
       #print .psheet h1{font-size:30px;margin:0}#print .psheet table td,#print .psheet table th{border-bottom:1px solid #999;padding:8px 6px;font-size:16px}#print .psheet .cut td{border-top:3px dashed #000;font-weight:700;text-align:center}}`;
     p.innerHTML=`<div class="doc">${html}</div>`;setTimeout(()=>window.print(),120)},
   // kind: pay = receipt of the payment · ret = receipt of the returned goods · all = both on one paper
@@ -247,12 +258,13 @@ const KhPrint={
     if(ret)h+=`<div class="h">${t('rcReturn')}${rc.ret.ref?' · ⁦'+escH(rc.ret.ref)+'⁩':''}${rc.ret.void?' ('+t('rcVoid')+')':''}</div>
       ${(rc.ret.items||[]).length?`<table class="it"><tr><th>${t('rcItem')}</th><th>${t('rcQty')}</th><th>${t('rcReason')}</th></tr>${rc.ret.items.map(i=>`<tr><td>${escH(i.name)}</td><td>${nfP(i.qty)}</td><td>${escH(t('retReasons')[i.reason]||'')}</td></tr>`).join('')}</table>`:''}
       <table>${row('<b>'+t('rcTotalRet')+'</b>','<b>'+nfP(rc.ret.amount)+cur+'</b>','tot')}</table>`;
-    h+=`<table class="bal">${row(t('rcBalBefore'),nfP(rc.balance_before)+cur)}${row('<b>'+t('rcBalAfter')+'</b>','<b>'+nfP(rc.balance_after)+cur+'</b>')}</table>
+    if(rc.payments.every(p=>p.void)&&(!rc.ret||rc.ret.void))h+=`<div class="stamp">${t('rcVoidStamp')}</div>`;
+    h+=`${rc.balance_before!=null?`<table class="bal">${row(t('rcBalBefore'),nfP(rc.balance_before)+cur)}${row('<b>'+t('rcBalAfter')+'</b>','<b>'+nfP(rc.balance_after)+cur+'</b>')}</table>`:''}
       <div class="rsig"><div>${t('rcSig')}${rc.receiver?' — '+escH(rc.receiver):''}</div>${rc.signature?`<img src="${escH(rc.signature)}">`:rc.signed?`<div>✍️ ${t('signedOk')}</div>`:'<div class="line"></div>'}</div>
       ${qrSvg?`<div class="c qr">${qrSvg}<div>${t('rcVerify')}</div></div>`:''}<div class="c ft">${t('rcFoot')}</div></div>`;
     return h}
 };
 
-window.KhDay={board,boardOf,balance,slots,demo,errKey,localDate,todayIso,addDays,dow,hhmm,ACTIVE,receiptOf};
+window.KhDay={board,boardOf,balance,slots,demo,errKey,localDate,todayIso,addDays,dow,hhmm,ACTIVE,receiptOf,normRef};
 window.KhPrint=KhPrint;
 })();

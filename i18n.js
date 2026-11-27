@@ -22,7 +22,7 @@ const D={
            ['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi']],
  methods:[{cash:'نقداً',cheque:'شيك',transfer:'تحويل بنكي',ccp:'CCP / بريدي موب'},
           {cash:'Espèces',cheque:'Chèque',transfer:'Virement bancaire',ccp:'CCP / BaridiMob'}],
- chqStatus:[{pending:'لم يُصرف',cashed:'صُرف',bounced:'مرفوض'},{pending:'Non encaissé',cashed:'Encaissé',bounced:'Impayé'}],
+ chqStatus:[{pending:'سُلّم للمورد',deposited:'أودعه المورد',cashed:'صُرف',bounced:'مرفوض'},{pending:'Remis',deposited:'Déposé',cashed:'Encaissé',bounced:'Impayé'}],
  back:['رجوع','Retour'], close:['إغلاق','Fermer'], save:['حفظ','Enregistrer'], optional:['اختياري','Facultatif'],
  err:['خطأ: {0}','Erreur : {0}'], saved:['✓ تم الحفظ','✓ Enregistré'], saving:['جاري الحفظ…','Enregistrement…'],
  continue:['متابعة','Continuer'], done:['تم','Terminé'], yes:['نعم','Oui'], empty:['فارغ','Vide'],
@@ -62,7 +62,7 @@ const D={
  disputeTitle:['{0} يعترض على الرصيد','{0} conteste le solde'], noNote:['بدون ملاحظة','Sans remarque'],
  overdueN:[n=>n+' فاتورة متأخرة عن موعد السداد',n=>pl(n,'facture en retard','factures en retard')+' de paiement'],
  totalX:['المجموع {0}','Total {0}'],
- chqSoonN:[n=>n+' شيك يُصرف خلال 7 أيام',n=>pl(n,'chèque à encaisser','chèques à encaisser')+' sous 7 jours'],
+ chqSoonN:[n=>n+' شيك يُصرف خلال يومين',n=>pl(n,'chèque à encaisser','chèques à encaisser')+' sous 2 jours'],
  ensureFunds:['تأكد أن في الحساب {0}','Prévoyez {0} sur le compte'],
  overLimitN:[n=>n+' مورد تجاوز سقف الدين',n=>pl(n,'fournisseur a dépassé','fournisseurs ont dépassé')+' le plafond'],
  voiceInput:['إدخال بالصوت','Saisie vocale'],
@@ -511,6 +511,37 @@ const D={
  xaUntil:['الاشتراك حتى','Abonnement jusqu’au'], xaDaysLeft:['الأيام المتبقية','Jours restants'], xaCreated:['تاريخ التسجيل','Inscrit le'], xaMembers:['المستخدمون','Utilisateurs'],
  xaSups:['الموردون','Fournisseurs'], xaPaidMonth:['دفعات هذا الشهر','Paiements du mois'], xaLast:['آخر نشاط','Dernière activité'], xaNote:['ملاحظة','Note'], xaMonth:['الشهر','Mois'],
  xaTitle:['خلاص · لوحة المدير — المحلات والاشتراكات','Khlass · Administration — magasins et abonnements'], xaCount:['العدد','Nombre'],
+ // ---------- phase 6: money ----------
+ depositedBtn:['🏦 أودعه المورد في البنك','🏦 Déposé par le fournisseur'], chqDepositedT:['✓ سُجّل: أودعه المورد','✓ Noté : déposé'],
+ chqReplace:['🔁 استبدال الشيك','🔁 Remplacer le chèque'], chqReplacedBy:['استُبدل بالدفعة {0}','Remplacé par le paiement {0}'],
+ chqBouncedAl:['شيك مرفوض: {0} · {1} رجع للرصيد','Chèque impayé : {0} · {1} revenu au solde'],
+ rcVoidStamp:['ملغى','ANNULÉ'],
+ dpTitle:['عملية مكررة؟','Doublon ?'], dpMaybe:['⚠️ قد تكون مسجلة من قبل','⚠️ Peut-être déjà enregistrée'], dpBy:['سجّلها {0}','saisie par {0}'],
+ dpWhy:[{ref:'نفس الرقم بعد التطبيع (BL-1234 = N°1234)',photo:'نفس صورة الورقة تقريباً',amount:'نفس المبلغ تقريباً (±1%) بتاريخ قريب (±3 أيام)',cheque:'نفس رقم الشيك ونفس البنك'},
+        {ref:'Même numéro une fois normalisé (BL-1234 = N°1234)',photo:'Presque la même photo du document',amount:'Même montant (±1 %) à une date proche (±3 jours)',cheque:'Même numéro de chèque et même banque'}],
+ dpShowOld:['عرض القديمة','Voir l’ancienne'], dpSaveAnyway:['ليست نفسها، احفظ','Ce n’est pas la même, enregistrer'],
+ dpErrRef:['هذا الرقم مسجّل من قبل عند هذا المورد','Ce numéro existe déjà chez ce fournisseur'], dpErrCheque:['شيك مسجّل من قبل (نفس الرقم والبنك)','Chèque déjà enregistré (même numéro et banque)'],
+ mCash:['إقفال الصندوق','Clôture de caisse'], ccMeT:['إقفال صندوقي','Ma clôture'], ccShopT:['إقفال المحل كله','Clôture du magasin'],
+ ccExpected:['المتوقع (نقداً)','Attendu (espèces)'], ccCounted:['المعدود','Compté'], ccCountedL:['المبلغ المعدود ({0})','Montant compté ({0})'], ccDiff:['الفرق','Écart'],
+ ccCloseBtn:['أقفل الصندوق','Clôturer'], ccClosedAt:['أُقفل في {0}','Clôturé le {0}'], ccHist:['تاريخ الإقفالات','Historique des clôtures'], ccWholeShop:['المحل كله','Tout le magasin'],
+ ccHint:['المتوقع = الدفعات النقدية المسجّلة في ذلك اليوم. الإقفال لا يُعدَّل بعد حفظه.','Attendu = paiements en espèces saisis ce jour-là. Une clôture ne se modifie plus.'],
+ ccOk:['✓ أُقفل الصندوق بدون فرق','✓ Caisse clôturée sans écart'], ccDiffT:['أُقفل الصندوق · الفرق {0}','Caisse clôturée · écart {0}'], ccAlready:['هذا اليوم مُقفل مسبقاً','Ce jour est déjà clôturé'],
+ ccAlert:['فرق في صندوق {0}: {1}','Écart de caisse ({0}) : {1}'], ccReport:['تقرير إقفال الصندوق','Rapport des clôtures de caisse'],
+ mHelp:['مساعدة (واتساب)','Aide (WhatsApp)'],
+ waHelp:[o=>`السلام عليكم، أحتاج مساعدة في تطبيق خلاص.
+المحل: ${o.shop}
+رقم الحساب: ${o.acc}
+نسخة التطبيق: ${o.ver} (${o.mode})
+
+المشكلة: `,o=>`Bonjour, j’ai besoin d’aide avec l’appli Khlass.
+Magasin : ${o.shop}
+Compte : ${o.acc}
+Version : ${o.ver} (${o.mode})
+
+Problème : `],
+ offOnline:['متصل','En ligne'], offOffline:['بدون إنترنت','Hors ligne'], offPending:[n=>n+' عمليات في الانتظار',n=>n+' opération(s) en attente'],
+ offSynced:['✓ أُرسلت {0} عملية مسجّلة بدون إنترنت','✓ {0} opération(s) hors ligne envoyée(s)'], offQueueT:['عمليات في الانتظار','Opérations en attente'], offDrop:['احذف','Supprimer'],
+ offCollect:['بدون إنترنت: سُجّلت الدفعة (والمرتجع) وستُرسل وحدها عند عودة الاتصال. وصل التحصيل المجمّع لا يُنشأ بدون إنترنت.','Hors ligne : paiement (et retour) enregistrés, envoyés au retour de la connexion. Le reçu d’encaissement groupé n’est pas créé hors ligne.'],
  vfBad:['✕ وصل غير موجود','✕ Reçu introuvable'], vfBadP:['تأكد من الرابط، أو اطلب من المحل نسخة جديدة من الوصل.','Vérifiez le lien ou demandez une nouvelle copie au magasin.']
 };
 
