@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>لوحة المدير العام · خلاص</title>
+<meta name="theme-color" content="#0B3D33">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="i18n.js"></script>
+<style>
+:root{--bg:#F3F5F4;--ink:#0E1A24;--mute:#66737F;--line:#E4E9E7;--pri:#0B7A5E;--pri2:#0FA37A;--deep:#0B3D33;--gold:#F2B33D;--red:#E5484D;--amber:#E88A0C;--blue:#3E63DD;--sh:0 1px 2px rgba(14,26,36,.05),0 6px 20px rgba(14,26,36,.06)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans Arabic",system-ui,sans-serif;font-size:15px}
+h1,h2,h3,.num{font-family:"Readex Pro","IBM Plex Sans Arabic",sans-serif}.num{font-variant-numeric:tabular-nums}
+button,input,select,textarea{font:inherit;color:inherit}
+.w{max-width:820px;margin:0 auto;padding:0 16px 40px}
+.top{position:sticky;top:0;z-index:20;background:rgba(243,245,244,.94);backdrop-filter:blur(12px);padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:10px;max-width:820px;margin:0 auto}
+.top h1{font-size:18px;margin:0;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib{height:38px;min-width:38px;padding:0 10px;border-radius:12px;border:1px solid var(--line);background:#fff;display:grid;place-items:center;cursor:pointer;flex:none;font-size:13px}
+.ribbon{background:var(--gold);color:#3D2A00;text-align:center;font-size:12.5px;padding:6px;font-weight:600}
+.card{background:#fff;border-radius:18px;box-shadow:var(--sh);padding:14px 16px;margin-bottom:12px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:6px 0 12px}
+@media(max-width:620px){.stats{grid-template-columns:repeat(2,1fr)}}
+.st{background:#fff;border-radius:16px;padding:12px 14px;box-shadow:var(--sh);cursor:pointer;border:2px solid transparent}.st.on{border-color:var(--deep)}
+.st span{display:block;color:var(--mute);font-size:12.5px}.st b{display:block;font-size:24px;margin-top:2px}
+.chips{display:flex;gap:7px;flex-wrap:wrap}.chip{border:1.5px solid var(--line);background:#fff;border-radius:99px;padding:7px 13px;font-size:13.5px;cursor:pointer;white-space:nowrap}
+.chip.on{background:var(--deep);border-color:var(--deep);color:#fff}
+.search{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:0 12px;margin:10px 0}.search input{border:0;outline:none;padding:11px 0;flex:1;background:none}
+.shop{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer}.shop:last-child{border:0}
+.av{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;font-weight:700;color:#fff;flex:none;font-family:"Readex Pro"}
+.mid{flex:1;min-width:0}.mid b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mid small{display:block;color:var(--mute);font-size:12.5px;margin-top:1px}
+.end{text-align:end;flex:none}.end small{display:block;font-size:11.5px;color:var(--mute);margin-top:3px}
+.pill{display:inline-flex;align-items:center;padding:2px 9px;border-radius:99px;font-size:11.5px;font-weight:600}
+.s-active{background:#DDF5EC;color:#0B7A5E}.s-pending{background:#FFEFD6;color:#A35F00}.s-suspended{background:#EEF1F0;color:#55626C}.s-expired{background:#FFE4E5;color:#C22B30}
+.mute{color:var(--mute)}.red{color:var(--red)}.grn{color:var(--pri)}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}.kv:last-child{border:0}.kv>span:first-child{color:var(--mute)}
+.btn{display:flex;width:100%;align-items:center;justify-content:center;gap:8px;border:0;border-radius:14px;padding:13px 16px;font-weight:600;cursor:pointer;background:var(--pri);color:#fff;font-size:15px;text-decoration:none}
+.btn.ghost{background:#fff;border:1px solid var(--line);color:var(--ink)}.btn.dang{background:#FFE4E5;color:#C22B30}.btn.wa{background:#25D366}
+.f{margin-bottom:12px}.f label{display:block;font-size:13px;color:var(--mute);margin-bottom:5px;font-weight:500}
+.f input,.f select{width:100%;border:1.5px solid var(--line);background:#fff;border-radius:13px;padding:11px 13px;outline:none;font-size:16px}
+.ov{position:fixed;inset:0;background:rgba(10,20,25,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:100%;max-width:560px;max-height:94vh;overflow:auto;border-radius:24px 24px 0 0;padding:8px 16px calc(20px + env(safe-area-inset-bottom))}
+.sheet .hd{display:flex;align-items:center;gap:10px;margin:8px 0 12px}.sheet .hd h2{flex:1;margin:0;font-size:18px}
+.toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 18px;border-radius:14px;z-index:90;font-size:14px;max-width:90vw}
+.empty{text-align:center;color:var(--mute);padding:26px 10px}
+.bars{display:flex;align-items:flex-end;gap:8px;height:90px;margin-top:8px}.bars div{flex:1;text-align:center;font-size:11px;color:var(--mute)}.bars i{display:block;background:var(--pri);border-radius:6px 6px 2px 2px;margin-bottom:4px}
+.lsw{display:inline-flex;gap:2px;background:#E8ECEA;border-radius:99px;padding:3px;flex:none}
+.lsw button{border:0;background:none;color:var(--mute);padding:5px 10px;border-radius:99px;font:600 12.5px "Readex Pro",sans-serif;cursor:pointer}
+.lsw button[lang=ar]{font-family:"IBM Plex Sans Arabic",sans-serif}.lsw button.on{background:#fff;color:var(--ink);box-shadow:var(--sh)}
+.login{max-width:400px;margin:60px auto;padding:0 16px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
+<script>
+// نفس إعدادات index.html (الرابط والمفتاح العام فقط)
+const SB_URL='https://zgbwgysosyxsswctjmoh.supabase.co';
+const SB_KEY='sb_publishable_L8x38aUn7oNplUihaT5M4w_y1OlnOkY';
+'use strict';
+const t=I18N.t,$=s=>document.querySelector(s);
+const escA=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc=s=>escA(String(s??'').replace(/(\d)[ \u202f](?=\d{3}(?!\d))/g,'$1\u00a0'));
+const nf=n=>'\u2066'+Math.round(+n||0).toLocaleString('fr-FR').replace(/[\u202f ]/g,'\u00a0')+'\u2069';
+const da=n=>nf(n)+' '+t('cur');
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const addDays=(iso,n)=>{const d=new Date(iso+'T12:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
+const addMonths=(iso,n)=>{const d=new Date(iso+'T12:00:00');d.setMonth(d.getMonth()+n);return d.toISOString().slice(0,10)};
+const daysBetween=(a,b)=>Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00'))/864e5);
+const dfmt=iso=>iso?String(iso).slice(8,10)+'/'+String(iso).slice(5,7)+'/'+String(iso).slice(0,4):'—';
+const ltr=s=>s?'\u2066'+s+'\u2069':'';
+const COLORS=['#0B7A5E','#3E63DD','#E88A0C','#C2410C','#7C3AED','#0E7490','#BE185D','#4D7C0F'];
+const colorOf=s=>{let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))|0;return COLORS[Math.abs(h)%COLORS.length]};
+const waUrl=(phone,text)=>{let d=String(phone||'').replace(/\D/g,'');if(d.startsWith('0'))d='213'+d.slice(1);return 'https://wa.me/'+d+'?text='+encodeURIComponent(text)};
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+function toast(m){const el=document.createElement('div');el.className='toast';el.textContent=m;document.body.appendChild(el);setTimeout(()=>el.remove(),2800)}
+const LOGO=`<svg width="36" height="36" viewBox="0 0 64 64"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#16B386"/><stop offset="1" stop-color="#0B3D33"/></linearGradient></defs><rect width="64" height="64" rx="18" fill="url(#lg)"/><path d="M18 33l9 9 19-20" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="48" cy="46" r="6" fill="#F2B33D"/></svg>`;
+// effective status: an active shop whose subscription date has passed is "expired"
+const eff=s=>s.status==='active'&&(!s.subscription_until||s.subscription_until<today())?'expired':s.status;
+const MODE=SB_URL?'live':'demo';
+let sb=null,isAdmin=false,shops=[],stats=null,filter='all',q='';
+
+// ======================= البيانات =======================
+// demo: fake shops in localStorage + the real demo shop of index.html (kh_demo), so actions show up in the app
+function demoFakes(){let f=LS.get('kh_admin_demo',null);if(f)return f;const T=today(),fr=I18N.lang==='fr';
+  const mk=(id,name,city,owner,phone,status,until,plan,created,members,suppliers,paid)=>({id,name,city,owner_name:owner,owner_phone:phone,phone,status,subscription_until:until,plan,created_at:created+'T10:00:00Z',members,suppliers,paid_month:paid,
+    devices:[{user_id:id+'-o',name:owner,role:'owner',devices:status==='pending'?[]:[{device_id:id+'-d1',label:'Android · Chrome',last_seen:T+'T09:00:00Z'}]}]});
+  f=[mk('f1',fr?'Supérette El Amel':'سوبرماركت الأمل',fr?'Sétif':'سطيف',fr?'Rachid':'رشيد','0661445566','pending',null,'trial',addDays(T,-1),1,0,0),
+     mk('f2',fr?'Alimentation Bensalem':'مواد غذائية بن سالم',fr?'El Eulma':'العلمة',fr?'Mourad':'مراد','0770123987','pending',null,'trial',addDays(T,0),1,0,0),
+     mk('f3',fr?'Mini-market Ennakhil':'ميني ماركت النخيل',fr?'Bordj Bou Arreridj':'برج بوعريريج',fr?'Sofiane':'سفيان','0555667788','active',addDays(T,4),'monthly',addDays(T,-60),3,14,1840000),
+     mk('f4',fr?'Supérette Le Palmier':'سوبرماركت الواحة',fr?'Batna':'باتنة',fr?'Nabil':'نبيل','0698112233','active',addDays(T,-3),'monthly',addDays(T,-95),2,9,0),
+     mk('f5',fr?'Épicerie Ezzouhour':'محل الزهور',fr?'Béjaïa':'بجاية',fr?'Kamel':'كمال','0662998877','suspended',addDays(T,-40),'monthly',addDays(T,-200),2,6,0),
+     mk('f6',fr?'Hypermarché El Baraka':'هايبر البركة',fr?'Sétif':'سطيف',fr?'Yacine':'ياسين','0771556644','active',addDays(T,210),'yearly',addDays(T,-150),5,31,6420000)];
+  LS.set('kh_admin_demo',f);return f}
+function demoShop(){const D=LS.get('kh_demo',null);if(!D||!D.shop)return null;const s=D.shop,ym=today().slice(0,7);
+  return {id:s.id,name:s.name,city:s.city,phone:s.phone,owner_name:(D.members.find(m=>m.role==='owner')||{}).name,owner_phone:s.phone,status:s.status||'active',subscription_until:s.subscription_until,plan:s.plan||'monthly',created_at:(D.suppliers[0]||{}).created_at,
+    members:D.members.length,suppliers:D.suppliers.length,paid_month:D.payments.filter(p=>!p.void&&p.date.startsWith(ym)).reduce((a,p)=>a+ +p.amount,0),demo:true,
+    devices:D.members.map(m=>({user_id:m.user_id,name:m.name,role:m.role,devices:(D.devices||[]).filter(d=>d.user_id===m.user_id)}))}}
+const A={
+  async load(){
+    if(MODE==='demo'){const ds=demoShop();shops=[...(ds?[ds]:[]),...demoFakes()];
+      const T=today(),D=LS.get('kh_demo',null),months={};
+      if(D)D.payments.filter(p=>!p.void&&p.date>=addMonths(T.slice(0,7)+'-01',-5)).forEach(p=>{const m=p.date.slice(0,7);months[m]=(months[m]||0)+ +p.amount});
+      stats={active:0,expired:0,pending:0,suspended:0,expiring7:shops.filter(s=>eff(s)==='active'&&daysBetween(T,s.subscription_until)<=7).length,
+        members:shops.reduce((a,s)=>a+s.members,0),collectors:null,months:Object.keys(months).sort().map(m=>({month:m,total:months[m]}))};
+      shops.forEach(s=>stats[eff(s)]++);return}
+    const [a,b]=await Promise.all([sb.rpc('admin_shops'),sb.rpc('admin_stats')]);if(a.error)throw a.error;if(b.error)throw b.error;shops=a.data||[];stats=b.data},
+  async setShop(id,status,until,plan,note){
+    if(MODE==='demo'){const patch=s=>{s.status=status;if(until)s.subscription_until=until;if(plan)s.plan=plan;if(note!=null)s.admin_note=note};
+      if(id==='demo-shop'){const D=LS.get('kh_demo',null);patch(D.shop);LS.set('kh_demo',D)}else{const f=demoFakes();patch(f.find(x=>x.id===id));LS.set('kh_admin_demo',f)}return}
+    const {error}=await sb.rpc('admin_set_shop',{p_shop:id,p_status:status,p_until:until||null,p_plan:plan||null,p_note:note??null});if(error)throw error},
+  async devices(id){
+    if(MODE==='demo')return (shops.find(s=>s.id===id)||{}).devices||[];
+    const {data,error}=await sb.rpc('admin_devices',{p_shop:id});if(error)throw error;return data||[]},
+  async release(shopId,user,device){
+    if(MODE==='demo'){if(shopId==='demo-shop'){const D=LS.get('kh_demo',null);D.devices=(D.devices||[]).filter(d=>!(d.user_id===user&&d.device_id===device));LS.set('kh_demo',D)}
+      else{const f=demoFakes();f.find(x=>x.id===shopId).devices.forEach(m=>{if(m.user_id===user)m.devices=m.devices.filter(d=>d.device_id!==device)});LS.set('kh_admin_demo',f)}return}
+    const {error}=await sb.rpc('release_device',{p_user:user,p_device:device});if(error)throw error}
+};
+
+// ======================= العرض =======================
+function switchLang(l){I18N.setLang(l);document.title=t('adTitle');render()}
+function render(){
+  document.title=t('adTitle');
+  if(MODE==='live'&&!isAdmin)return renderLogin();
+  const T=today();
+  const L=shops.filter(s=>(filter==='all'||eff(s)===filter)&&(!q||(s.name+' '+(s.city||'')+' '+(s.owner_phone||'')+' '+(s.owner_name||'')).toLowerCase().includes(q.toLowerCase())))
+    .sort((a,b)=>({pending:0,expired:1,active:2,suspended:3}[eff(a)]-{pending:0,expired:1,active:2,suspended:3}[eff(b)])||String(b.created_at).localeCompare(String(a.created_at)));
+  const card=(k,v,cls='')=>`<div class="st ${filter===k?'on':''}" onclick="filter=filter==='${k}'?'all':'${k}';render()"><span>${t({active:'adActive',pending:'adPending',expired:'adExpired',suspended:'adSuspended'}[k])}</span><b class="num ${cls}">${v}</b></div>`;
+  const mx=Math.max(1,...(stats.months||[]).map(m=>+m.total));
+  $('#app').innerHTML=`${MODE==='demo'?`<div class="ribbon">${t('adDemo')}</div>`:''}
+  <div class="top"><div style="flex:none">${LOGO}</div><h1>${t('adHead')}</h1>${I18N.langSwitch()}<button class="ib" onclick="reload()" title="${t('adRefresh')}">↻</button>${MODE==='live'?`<button class="ib" onclick="logout()">${t('adLogout')}</button>`:''}</div>
+  <div class="w">
+  <div class="stats">${card('pending',stats.pending,stats.pending?'':'mute')}${card('active',stats.active,'grn')}${card('expired',stats.expired,stats.expired?'red':'mute')}${card('suspended',stats.suspended,'mute')}</div>
+  <div class="stats" style="margin-top:0"><div class="st" style="cursor:default"><span>${t('adExpiring7')}</span><b class="num">${stats.expiring7}</b></div><div class="st" style="cursor:default"><span>${t('adMembers')}</span><b class="num">${stats.members}</b></div><div class="st" style="cursor:default"><span>${t('adCollectors')}</span><b style="font-size:15px;margin-top:8px" class="mute">${stats.collectors??t('adSoon')}</b></div>
+   <div class="st" style="cursor:default;grid-column:span 1"><span>${t('adPayMonths')}</span><div class="bars" style="height:46px">${(stats.months||[]).map(m=>`<div title="${escA(m.month)}"><i style="height:${Math.max(3,m.total/mx*34)}px"></i></div>`).join('')||'<span class="mute">—</span>'}</div></div></div>
+  <div class="chips">${['all','pending','active','expired','suspended'].map(k=>`<button class="chip ${filter===k?'on':''}" onclick="filter='${k}';render()">${k==='all'?t('adAll'):t('adStatus')[k]} · ${k==='all'?shops.length:shops.filter(s=>eff(s)===k).length}</button>`).join('')}</div>
+  <div class="search">🔍<input id="q" placeholder="${t('adSearch')}" value="${escA(q)}" oninput="q=this.value;render();$('#q').focus();$('#q').setSelectionRange(99,99)"></div>
+  <div class="card">${L.map(s=>{const e=eff(s),n=s.subscription_until?daysBetween(T,s.subscription_until):null;
+    return `<div class="shop" onclick="openShop('${escA(s.id)}')"><div class="av" style="background:${colorOf(s.name)}">${esc(String(s.name).trim()[0])}</div>
+    <div class="mid"><b>${esc(s.name)}${s.demo?' <span class="pill s-pending" style="font-size:10.5px">demo</span>':''}</b><small>${esc(s.city||'')} · ${esc(s.owner_name||'—')} · ${ltr(esc(s.owner_phone||''))}</small><small>${t('adUsers',s.members,s.suppliers)}${+s.paid_month?' · '+t('adPaidMonth',da(s.paid_month)):''}</small></div>
+    <div class="end"><span class="pill s-${e}">${t('adStatus')[e]}</span><small>${e==='pending'?t('adCreated',dfmt(s.created_at)):s.subscription_until?t('adUntil',dfmt(s.subscription_until)):''}</small>${n!=null&&e!=='pending'&&e!=='suspended'?`<small class="${n<0?'red':n<=7?'':'mute'}" style="${n>=0&&n<=7?'color:var(--amber);font-weight:600':''}">${t('adDaysLeft',n)}</small>`:''}</div></div>`}).join('')||`<div class="empty">${t('adNoShops')}</div>`}</div>
+  </div>`}
+
+// ---------- shop sheet: activate / extend / suspend / devices ----------
+let sheetEl=null;
+function closeSheet(){if(sheetEl){sheetEl.remove();sheetEl=null}}
+function sheet(title,html){closeSheet();sheetEl=document.createElement('div');sheetEl.className='ov';sheetEl.innerHTML=`<div class="sheet"><div class="hd"><h2>${esc(title)}</h2><button class="ib" onclick="closeSheet()">✕</button></div><div class="sb">${html}</div></div>`;
+  sheetEl.addEventListener('click',e=>{if(e.target===sheetEl)closeSheet()});document.body.appendChild(sheetEl);return sheetEl.querySelector('.sb')}
+async function openShop(id){
+  const s=shops.find(x=>x.id===id);if(!s)return;const e=eff(s),T=today();
+  const base=s.subscription_until&&s.subscription_until>T?s.subscription_until:T;   // extend from the current end date, or from today
+  const b=sheet(s.name,`
+  <div class="card"><div class="kv"><span>${t('adOwner')}</span><b>${esc(s.owner_name||'—')} · ${ltr(esc(s.owner_phone||''))}</b></div><div class="kv"><span>${t('city')}</span><b>${esc(s.city||'—')}</b></div>
+   <div class="kv"><span>${t('subTitle')}</span><b><span class="pill s-${e}">${t('adStatus')[e]}</span> ${s.subscription_until?t('adUntil',dfmt(s.subscription_until)):''}</b></div>
+   <div class="kv"><span>${t('adPlan')}</span><b>${t('planL')[s.plan]||esc(s.plan||'')}</b></div><div class="kv"><span></span><span class="mute" style="font-size:12.5px">${t('adCreated',dfmt(s.created_at))}</span></div></div>
+  <div class="card"><b>${t('adActivate')}</b><div style="height:10px"></div>
+   <div class="f"><label>${t('adDuration')}</label><div class="chips" id="dur">${[1,3,6,12].map(n=>`<button type="button" class="chip ${n===1?'on':''}" data-m="${n}">+ ${t('adM',n)}</button>`).join('')}</div></div>
+   <div class="f"><label>${t('adEndDate')}</label><input id="until" type="date" value="${addMonths(base,1)}" min="${T}"></div>
+   <div class="f"><label>${t('adPlan')}</label><select id="plan">${['trial','monthly','yearly'].map(p=>`<option value="${p}" ${p===(s.plan||'monthly')?'selected':''}>${t('planL')[p]}</option>`).join('')}</select></div>
+   <button class="btn" id="act"></button></div>
+  <div id="after"></div>
+  <a class="btn ghost" target="_blank" rel="noopener" href="${escA(waUrl(s.owner_phone,''))}">💬 ${t('adContact')}</a><div style="height:8px"></div>
+  ${e!=='suspended'?`<button class="btn dang" id="sus">${t('adSuspend')}</button>`:''}
+  <div class="card" style="margin-top:12px" id="devs"><b>${t('adDevicesOf')}</b><div class="empty">…</div></div>`);
+  const U=b.querySelector('#until'),P=b.querySelector('#plan'),btn=b.querySelector('#act');
+  const lbl=()=>btn.textContent=t('adSaveActivate',dfmt(U.value));lbl();U.oninput=lbl;
+  b.querySelectorAll('#dur .chip').forEach(c=>c.onclick=()=>{b.querySelectorAll('#dur .chip').forEach(x=>x.classList.toggle('on',x===c));U.value=addMonths(base,+c.dataset.m);if(+c.dataset.m===12)P.value='yearly';lbl()});
+  btn.onclick=async()=>{if(!U.value)return;btn.disabled=true;try{await A.setShop(id,'active',U.value,P.value);await A.load();render();
+      const link=location.href.split('#')[0].replace(/[^/]*$/,'')+'index.html';
+      openShop(id);toast(t('adActivated',dfmt(U.value)));
+      // offer the WhatsApp message to the owner right away
+      sheetEl.querySelector('#after').innerHTML=`<a class="btn wa" target="_blank" rel="noopener" href="${escA(waUrl(s.owner_phone,t('adWaActivated',{owner:s.owner_name,shop:s.name,until:dfmt(U.value),link})))}">✅ ${t('sendWa')}</a><div style="height:8px"></div>`}
+    catch(err){btn.disabled=false;toast(t('err',err.message))}};
+  const sus=b.querySelector('#sus');if(sus)sus.onclick=()=>{const c=sheet(t('adSuspendQ'),`<p style="line-height:1.7">${t('adSuspendP')}</p><button class="btn dang" id="ys">${t('adYesSuspend')}</button>`);
+    c.querySelector('#ys').onclick=async()=>{try{await A.setShop(id,'suspended');await A.load();render();closeSheet();toast(t('adSuspendedT'))}catch(err){toast(t('err',err.message))}}};
+  try{const ms=await A.devices(id);const box=b.querySelector('#devs');if(!box)return;
+    box.innerHTML=`<b>${t('adDevicesOf')}</b>`+(ms.map(m=>`<div style="padding:8px 0;border-top:1px solid var(--line)"><b style="font-size:13.5px">${esc(m.name||'—')} <span class="mute" style="font-weight:400">· ${m.role==='owner'?t('owner'):t('cashier')} · ${(m.devices||[]).length}/2</span></b>
+      ${(m.devices||[]).map(d=>`<div class="kv" style="align-items:center"><span>📱 ${esc(d.label||'—')}<br><small class="mute">${t('devLast',dfmt(d.last_seen))}</small></span><button class="chip" onclick="rel('${escA(id)}','${escA(m.user_id)}','${escA(d.device_id)}')">${t('devRelease')}</button></div>`).join('')||`<div class="mute" style="font-size:12.5px">${t('devNone')}</div>`}</div>`).join('')||`<div class="empty">${t('devNone')}</div>`)}catch(err){toast(t('err',err.message))}}
+async function rel(shopId,user,device){try{await A.release(shopId,user,device);await A.load();render();toast(t('devReleased'));openShop(shopId)}catch(e){toast(t('err',e.message))}}
+async function reload(){try{await A.load();render()}catch(e){toast(t('err',e.message))}}
+
+// ---------- live login (admin only) ----------
+function renderLogin(msg){
+  $('#app').innerHTML=`<div class="login"><div style="display:flex;gap:10px;align-items:center;justify-content:space-between">${LOGO}${I18N.langSwitch()}</div><h2>${t('adLogin')}</h2>${msg?`<p class="red">${msg}</p>`:''}
+  <form id="lf" class="card"><div class="f"><label>${t('phone')}</label><input name="phone" required inputmode="tel" dir="ltr"></div><div class="f"><label>${t('pw')}</label><input name="pw" type="password" required></div><button class="btn">${t('btnLogin')}</button></form></div>`;
+  $('#lf').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));const email=f.phone.includes('@')?f.phone.trim():f.phone.replace(/\D/g,'').replace(/^213/,'0')+'@khlass.app';
+    const {error}=await sb.auth.signInWithPassword({email,password:f.pw});if(error)return renderLogin(/Invalid login/.test(error.message)?t('errLogin'):esc(error.message));check()}}
+async function check(){const {data}=await sb.rpc('is_platform_admin');isAdmin=data===true;if(!isAdmin){await sb.auth.signOut();return renderLogin(t('adNotAdmin'))}await reload()}
+async function logout(){await sb.auth.signOut();isAdmin=false;render()}
+// demo: keep in sync with the app open in another tab
+addEventListener('storage',e=>{if(MODE==='demo'&&(e.key==='kh_demo'||e.key==='kh_admin_demo'))reload()});
+(async()=>{if(MODE==='demo')return reload();sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
+  const {data}=await sb.auth.getSession();if(data.session)check();else render()})();
+</script>
+</body>
+</html>
