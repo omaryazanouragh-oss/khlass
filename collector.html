@@ -88,6 +88,8 @@ const deviceLabel=()=>{const u=navigator.userAgent;const os=/Android/i.test(u)?'
 const MODE=new URLSearchParams(location.search).has('demo')||!SB_URL?'demo':'live';
 const token=(location.hash.match(/[#&]i=([A-Za-z0-9]+)/)||[])[1]||null;
 let qrToken=(location.hash.match(/[#&]q=([A-Za-z0-9]+)/)||[])[1]||null;   // door QR code of the day
+let doorCode=(location.hash.match(/[#&]door=([A-Za-z0-9]+)/)||[])[1]||null;   // permanent door sticker
+let HR=null;   // my receipts (tab «سجلي»)
 let sb=null,session=null,H=null,tab='today',devBlocked=false,authTab='signup',invite=null;
 
 // ======================= البيانات =======================
@@ -127,6 +129,8 @@ const C={
   async slots(linkId,date){if(MODE==='demo')return demoRun(D=>KhDay.demo.slots(D,linkId,DEMO_UID,date));const {data,error}=await sb.rpc('collector_slots',{p_link:linkId,p_date:date});if(error)throw error;return data},
   async book(linkId,starts){if(MODE==='demo')return demoRun(D=>KhDay.demo.book(D,linkId,DEMO_UID,starts));const {data,error}=await sb.rpc('collector_book',{p_link:linkId,p_starts:starts});if(error)throw error;return data},
   async cancelAppt(id){if(MODE==='demo')return demoRun(D=>KhDay.demo.cancelAppt(D,id,DEMO_UID));const {error}=await sb.rpc('collector_cancel_appt',{p_appt:id});if(error)throw error},
+  async receipts(){if(MODE==='demo'){const D=LS.get('kh_demo',null);return D?KhDay.demo.receipts(D,DEMO_UID):[]}const {data,error}=await sb.rpc('collector_receipts');if(error)throw error;return data||[]},
+  async doorInfo(code){if(MODE==='demo')return demoRun(D=>KhDay.demo.doorInfo(D,code,DEMO_UID));const {data,error}=await sb.rpc('collector_door_info',{p_code:code});if(error)throw error;return data},
   async qrInfo(tk){if(MODE==='demo')return demoRun(D=>KhDay.demo.qrInfo(D,tk,DEMO_UID));const {data,error}=await sb.rpc('collector_qr_info',{p_token:tk});if(error)throw error;return data},
   async saveProfile(name,company){
     if(MODE==='demo'){const D=LS.get('kh_demo',null),me=D.collectors.find(c=>c.user_id==='demo-collector');Object.assign(me,{name,company:company||null});LS.set('kh_demo',D);return}
@@ -135,17 +139,17 @@ const C={
 
 // ======================= العرض =======================
 function switchLang(l){I18N.setLang(l);document.title=t('cpTitle');render()}
-async function reload(){try{H=await C.home()}catch(e){toast(t('err',e.message))}render();if(qrToken&&H&&H.me)handleQr()}
+async function reload(){try{H=await C.home()}catch(e){toast(t('err',e.message))}HR=null;render();if((qrToken||doorCode)&&H&&H.me)handleQr()}
 function render(){
   document.title=t('cpTitle');
   if(devBlocked)return gate('📱',t('devBlockedT'),t('devBlockedP'));
   if(token&&invite!==false)return renderInvite();   // an invite link works before login (sign-up form inside)
   if(MODE==='live'&&!session)return renderAuth();
   if(!H||!H.me)return gate('🔗',t('cpHead'),t('cpNoInvite'),true);
-  const body=tab==='shops'?vShops():tab==='me'?vMe():vToday();
+  const body=tab==='shops'?vShops():tab==='me'?vMe():tab==='hist'?vHist():vToday();
   $('#app').innerHTML=(MODE==='demo'?`<div class="ribbon">${t('cpDemo')}</div>`:'')+`<div class="top"><div style="flex:none">${LOGO()}</div><div class="ttl"><h1>${t('cpHead')}</h1><small>${esc(H.me.name)}${H.me.company?' · '+esc(H.me.company):''}</small></div></div>
   <div class="wrap">${body}</div>
-  <nav class="nav"><div class="in">${[['today','📅',t('cpToday')],['shops','🏪',t('cpShops')],['me','👤',t('cpMe')]].map(([k,i,l])=>`<a class="${tab===k?'on':''}" onclick="tab='${k}';render();scrollTo(0,0)"><i>${i}</i>${l}</a>`).join('')}</div></nav>`}
+  <nav class="nav"><div class="in">${[['today','📅',t('cpToday')],['shops','🏪',t('cpShops')],['hist','🧾',t('cpHist')],['me','👤',t('cpMe')]].map(([k,i,l])=>`<a class="${tab===k?'on':''}" onclick="tab='${k}';render();scrollTo(0,0)"><i>${i}</i>${l}</a>`).join('')}</div></nav>`}
 function gate(icon,title,text,withLogout){
   $('#app').innerHTML=`<div class="land"><div class="lang-top">${I18N.langSwitch()}</div><div>${LOGO(56)}</div><div style="font-size:44px;margin:20px 0 0">${icon}</div><h1>${title}</h1><p>${text}</p>
   ${withLogout&&MODE==='live'?`<button class="btn" style="background:rgba(255,255,255,.14)" onclick="logout()">${t('logout')}</button>`:''}${MODE==='demo'?`<a class="btn" style="background:rgba(255,255,255,.14)" href="index.html">${t('backToStart')}</a>`:''}</div>`}
@@ -218,8 +222,8 @@ async function bookSheet(linkId,date){const l=H.links.find(x=>x.link_id===linkId
   <div class="f"><label>${t('cpPickTime')}</label>${res.slots&&res.slots.length?`<div class="chips">${res.slots.map(s=>`<button class="chip num" onclick="bookIt('${linkId}','${s}')">${hhmmOf(s)}</button>`).join('')}</div>`:`<div class="mute" style="font-size:13.5px">${res.full?t('dqErrApptsFull'):t('cpNoSlots')}</div>`}</div>`)}
 async function bookIt(linkId,s){try{await C.book(linkId,s);closeSheet();toast(t('cpBooked',apptFmt(s)))}catch(e){cErr(e);if(/slot taken/.test(e.message))return bookSheet(linkId,KhDay.localDate(s))}reload()}
 // door QR: collector.html#q=<today's code> → pick the supplier (if several) → location if the shop asks → number
-async function handleQr(){const tk=qrToken;qrToken=null;history.replaceState(null,'',location.pathname+location.search);
-  let info;try{info=await C.qrInfo(tk)}catch(e){return cErr(e)}
+async function handleQr(){const isDoor=!qrToken,tk=qrToken||doorCode;qrToken=null;doorCode=null;history.replaceState(null,'',location.pathname+location.search);
+  let info;try{info=isDoor?await C.doorInfo(tk):await C.qrInfo(tk)}catch(e){return cErr(e)}
   if(!info)return toast(t('dqErrToken'));
   const ls=H.links.filter(l=>(info.links||[]).includes(l.link_id)&&l.supplier.collection_mode!=='appointment');
   if(!ls.length)return toast(t('dqErrUseAppt'));
@@ -253,6 +257,24 @@ async function openStatement(linkId){
     <div style="flex:1;min-width:0"><b style="font-size:13.5px">${e.t==='p'?t('payTitle',meth(e.method)+(e.cheque_no?t('numPrefix')+esc(e.cheque_no):'')):e.kind==='return'?t('pRet',esc(e.ref||'')):t('pInv',esc(e.ref||''))}</b><div class="mute" style="font-size:12px">${dfmt(e.date)}${e.receiver?t('takenBy',esc(e.receiver)):''}${e.cheque_status==='pending'?` · <span class="pill p-amb">${t('stCashOn',dfmt(e.cheque_due))}</span>`:''}</div></div>
     <div style="text-align:end"><b class="num ${cr?'grn':''}">${nf(e.amount,cr?'−':'+')}</b><div class="mute num" style="font-size:11.5px">${nf(r)}</div></div></div>`}).join('')}
     ${+D.supplier.opening?`<div class="row"><div class="dot" style="background:#EEF1F0">📒</div><div style="flex:1">${t('openingBal')}</div><b class="num">${nf(D.supplier.opening)}</b></div>`:''}</div>`)}
+
+// ---------- سجلي: وصولات التحصيل ----------
+function vHist(){
+  if(HR===null){C.receipts().then(r=>{HR=r;render()}).catch(e=>{HR=[];cErr(e)});return `<div class="card empty">…</div>`}
+  if(!HR.length)return `<div class="card empty"><i style="font-size:30px;font-style:normal">🧾</i><br>${t('cpHistNone')}</div>`;
+  const now=Date.now(),T=today(),tot=f=>HR.filter(f).reduce((a,r)=>a+r.total_paid,0);
+  const kpi=(l,v)=>`<div style="flex:1;background:rgba(255,255,255,.1);border-radius:12px;padding:8px 10px"><small>${l}</small><b class="num" style="display:block">${da(v)}</b></div>`;
+  return `<div class="hero"><small>${t('cpHist')}</small><div style="display:flex;gap:8px;margin-top:8px">${kpi(t('cpHistToday'),tot(r=>KhDay.localDate(r.at)===T))}${kpi(t('cpHistWeek'),tot(r=>now-new Date(r.at)<7*864e5))}${kpi(t('cpHistMonth'),tot(r=>now-new Date(r.at)<30*864e5))}</div></div>
+  <div class="card">${HR.map((r,i)=>`<div class="row" style="cursor:pointer" onclick="openReceipt(${i})"><div class="dot" style="background:#E4F5EF">🧾</div><div style="flex:1;min-width:0"><b style="font-size:13.5px">${esc(r.supplier)} · ${esc(r.shop.name)}</b><div class="mute" style="font-size:12px">${ltr(esc(r.receipt_no))} · ${dfmt(KhDay.localDate(r.at))}</div></div>
+    <div style="text-align:end"><b class="num">${da(r.total_paid)}</b>${r.total_returned?`<div class="mute" style="font-size:11.5px">${t('cpHistRet',nf(r.total_returned))}</div>`:''}</div></div>`).join('')}</div>`}
+function openReceipt(i){const r=HR[i];if(!r)return;const M=t('methods');
+  sheet(r.receipt_no,`<div class="hero"><small>${esc(r.shop.name)} · ${dfmt(KhDay.localDate(r.at))} ${ltr(KhDay.hhmm(new Date(r.at)))}</small><div class="big num">${da(r.total_paid)}</div><small>${esc(r.supplier)}${r.receiver?' · '+esc(r.receiver)+(r.signed?' ✍️':''):''}</small></div>
+  <div class="card">${r.payments.map(p=>`<div class="kv"><span>${M[p.method]||p.method}${p.cheque_no?' '+ltr(esc(p.cheque_no)):''}${p.void?' · '+t('rcVoid'):''}</span><b class="num">${da(p.amount)}</b></div>`).join('')}
+    ${r.ret?`<div class="kv"><span>↩️ ${t('rcReturn')}${r.ret.ref?' · '+ltr(esc(r.ret.ref)):''}</span><b class="num">${da(r.ret.amount)}</b></div>${(r.ret.items||[]).map(it=>`<div class="kv" style="font-size:13px"><span>· ${esc(it.name)} × ${nf(it.qty)}</span><span>${t('retReasons')[it.reason]||''}</span></div>`).join('')}`:''}
+    <div class="kv"><span>${t('rcBalBefore')}</span><b class="num">${da(r.balance_before)}</b></div><div class="kv"><span>${t('rcBalAfter')}</span><b class="num">${da(r.balance_after)}</b></div></div>
+  <div style="display:flex;gap:8px"><button class="btn" onclick="printMine(${i},'80')">🖨️ 80 mm</button><button class="btn ghost" onclick="printMine(${i},'a4')">🖨️ A4</button></div>`)}
+async function printMine(i,size){const r=HR[i];const vl=location.href.split('#')[0].split('?')[0].replace(/[^/]*$/,'')+'verify.html'+(MODE==='demo'?'?demo':'')+'#'+r.id;
+  const qr=await KhPrint.qrOrEmpty(vl,3);KhPrint.print(KhPrint.receipt(r,r.payments.length&&r.ret?'all':r.ret?'ret':'pay',qr),size)}
 
 // ---------- حسابي ----------
 function vMe(){

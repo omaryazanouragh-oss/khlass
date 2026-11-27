@@ -109,7 +109,7 @@ const demo={
     const kind=s.collection_mode==='priority'?'priority':'queue';if(!st.days.includes(dow(T)))fail('not today');
     if(kind==='queue'){if(st.queue_mode==='manual')fail('manual mode');
       if(st.queue_mode==='remote'&&hhmm(new Date())<String(st.queue_open_time).slice(0,5))fail('too early');
-      if(st.queue_mode==='onsite_qr'){const d=D.days.find(x=>x.date===T);if(!d||!o.token||d.day_token!==o.token)fail('bad token');
+      if(st.queue_mode==='onsite_qr'){const d=D.days.find(x=>x.date===T);if(!o.token||(o.token!==D.shop.door_code&&(!d||d.day_token!==o.token)))fail('bad token');
         if(st.gps_check&&st.gps_lat!=null){if(o.lat==null)fail('gps required');if(meters(o.lat,o.lng,st.gps_lat,st.gps_lng)>150)fail('too far')}}}
     const d=ensure(D,T);if(d.status==='closed')fail('day closed');
     if(D.tickets.some(t=>t.day_id===d.id&&t.supplier_id===l.supplier_id&&ACTIVE.includes(t.status)))fail('already');
@@ -148,8 +148,82 @@ function meters(a,b,c,d){const r=x=>x*Math.PI/180;return 2*6371000*Math.asin(Mat
 // رسائل الأخطاء (رموز قاعدة البيانات ← مفتاح الترجمة)
 const ERR=[['queue full','dqErrFull'],['already','dqErrAlready'],['day closed','dqErrClosed'],['not today','dqErrNotToday'],['too early','dqErrEarly'],['bad token','dqErrToken'],
   ['gps required','dqErrGps'],['too far','dqErrFar'],['manual mode','dqErrManual'],['use appointment','dqErrUseAppt'],['slot taken','dqErrTaken'],['slot invalid','dqErrSlot'],
-  ['appts full','dqErrApptsFull'],['link inactive','cpBlocked'],['shop inactive','readOnly'],['carry choice required','dqErrCarry'],['ticket final','dqErrFinal'],['no settings','cpNoSettings'],['device','devBlockedT']];
+  ['appts full','dqErrApptsFull'],['cheque number required','enterChq'],['empty collection','ccErrEmpty'],['bad amount','ccErrAmount'],['bad ticket','dqErrFinal'],['link inactive','cpBlocked'],['shop inactive','readOnly'],['carry choice required','dqErrCarry'],['ticket final','dqErrFinal'],['no settings','cpNoSettings'],['device','devBlockedT']];
 function errKey(msg){const m=String(msg||'');const f=ERR.find(([c])=>m.includes(c));return f?f[1]:null}
 
-window.KhDay={board,boardOf,balance,slots,demo,errKey,localDate,todayIso,addDays,dow,hhmm,ACTIVE};
+// ======================= المرحلة 4: التحصيل مع الإرجاع (نسخة تجريبية من collection_create) =======================
+demo.collect=function(D,a,by){memberWrite(D);init(D);D.collections=D.collections||[];
+  const s=D.suppliers.find(x=>x.id===a.supplier);if(!s)fail('bad supplier');
+  const pays=a.payments||[];if(pays.length>5)fail('bad payments');
+  let tk=null,ap=null,col=a.collector||null;
+  if(a.ticket){tk=D.tickets.find(t=>t.id===a.ticket&&t.supplier_id===s.id);if(!tk||!ACTIVE.includes(tk.status))fail('bad ticket');if((D.days.find(d=>d.id===tk.day_id)||{}).status==='closed')fail('day closed');col=col||tk.collector_id}
+  if(a.appt){ap=D.appts.find(x=>x.id===a.appt&&x.supplier_id===s.id);if(!ap||ap.status!=='booked')fail('bad appointment');col=col||ap.collector_id}
+  let paid=0;for(const p of pays){const m=p.method||'cash';if(!(+p.amount>0))fail('bad amount');if(!['cash','cheque','transfer','ccp'].includes(m))fail('bad method');if(m==='cheque'&&!String(p.cheque_no||'').trim())fail('cheque number required');paid+=+p.amount}
+  const ret=a.ret?+a.ret.amount:0;if(a.ret&&!(ret>0))fail('bad amount');if(paid<=0&&ret<=0)fail('empty collection');
+  const bal0=balance(D,s.id),T=todayIso(),yr=+T.slice(0,4),now=new Date().toISOString(),id=uid();
+  D.receiptSeq=D.receiptSeq||{};const n=D.receiptSeq[yr]=(D.receiptSeq[yr]||0)+1;const no='C-'+yr+'-'+String(n).padStart(6,'0');
+  D.collections.push({id,shop_id:D.shop.id,supplier_id:s.id,collector_id:col,day_id:tk?tk.day_id:null,ticket_id:a.ticket||null,appointment_id:a.appt||null,receipt_no:no,receiver_name:a.receiver||null,signature:a.signature||null,
+    total_paid:paid,total_returned:ret,balance_before:bal0,balance_after:bal0-paid-ret,note:a.note||null,created_by:by,created_at:now});
+  let first=null;
+  for(const p of pays){const m=p.method||'cash',r={id:uid(),shop_id:D.shop.id,supplier_id:s.id,invoice_id:null,amount:+p.amount,date:T,method:m,receiver_name:a.receiver||null,signature:a.signature||null,photo:null,note:a.note||null,void:false,collection_id:id,created_by:by,created_at:now};
+    if(m==='cheque')Object.assign(r,{cheque_no:String(p.cheque_no).trim(),bank:p.bank||null,cheque_due:p.cheque_due||T,cheque_status:'pending'});D.payments.push(r);first=first||r}
+  if(ret>0)D.invoices.push({id:uid(),shop_id:D.shop.id,supplier_id:s.id,kind:'return',ref:a.ret.ref||null,amount:ret,date:T,due_date:null,note:a.ret.note||null,photo:a.ret.photo||null,items:a.ret.items||null,ai:false,void:false,collection_id:id,created_by:by,created_at:now});
+  if(tk)Object.assign(tk,{status:'served',served_at:now,paid_amount:paid,payment_id:first&&first.id});
+  if(ap)Object.assign(ap,{status:'done',paid_amount:paid,payment_id:first&&first.id});
+  return {id,receipt_no:no,total_paid:paid,total_returned:ret,balance_before:bal0,balance_after:bal0-paid-ret}};
+// a receipt in one shape for printing / verify / the collector (works on kh_demo and on the live S)
+function receiptOf(D,id){const c=(D.collections||[]).find(x=>x.id===id);if(!c)return null;const s=D.suppliers.find(x=>x.id===c.supplier_id)||{},ri=D.invoices.find(i=>i.collection_id===id);
+  const sig=c.signature||((D.payments.find(p=>p.collection_id===id&&p.signature)||{}).signature)||null;
+  return {id,receipt_no:c.receipt_no,at:c.created_at,shop:{name:D.shop.name,city:D.shop.city,phone:D.shop.phone},supplier:s.name,supplier_id:c.supplier_id,supplier_phone:s.phone,collector_id:c.collector_id,receiver:c.receiver_name,signature:sig,signed:!!sig,
+    total_paid:+c.total_paid,total_returned:+c.total_returned,balance_before:+c.balance_before,balance_after:+c.balance_after,
+    payments:D.payments.filter(p=>p.collection_id===id).map(p=>({amount:+p.amount,method:p.method,cheque_no:p.cheque_no||null,bank:p.bank||null,cheque_due:p.cheque_due||null,void:!!p.void})),
+    ret:ri?{ref:ri.ref,amount:+ri.amount,items:ri.items||null,void:!!ri.void}:null}}
+demo.receipts=function(D,uidCol){const c=(D.collectors||[]).find(x=>x.user_id===uidCol);if(!c||!shopActive(D))return [];const lim=Date.now()-120*864e5;
+  const sups=D.links.filter(l=>l.collector_id===c.id&&l.status==='active').map(l=>l.supplier_id);
+  return (D.collections||[]).filter(x=>sups.includes(x.supplier_id)&&new Date(x.created_at)>lim).sort((a,b)=>b.created_at.localeCompare(a.created_at)).map(x=>{const r=receiptOf(D,x.id);r.signature=null;return r})};
+demo.verify=function(D,id){const r=receiptOf(D,id);if(!r)return null;return {receipt_no:r.receipt_no,at:r.at,shop:r.shop.name,city:r.shop.city,supplier:r.supplier,receiver:r.receiver,total_paid:r.total_paid,total_returned:r.total_returned,voided:r.payments.some(p=>p.void)||!!(r.ret&&r.ret.void)}};
+demo.doorInfo=function(D,code,uidCol){if(!D.shop||D.shop.door_code!==code)return null;const c=D.collectors.find(x=>x.user_id===uidCol);const ls=D.links.filter(l=>c&&l.collector_id===c.id&&l.status==='active');if(!ls.length)return null;
+  const st=D.settings||{};return {shop_id:D.shop.id,shop:D.shop.name,gps:!!st.gps_check&&st.gps_lat!=null,links:ls.map(l=>l.id)}};
+
+// ======================= الطباعة (حراري 80 / 58 مم أو A4) =======================
+const escH=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nfP=n=>'⁦'+Math.round(+n||0).toLocaleString('fr-FR').replace(/[  ]/g,' ')+'⁩';
+const dfP=iso=>iso?String(iso).slice(8,10)+'/'+String(iso).slice(5,7)+'/'+String(iso).slice(0,4):'';
+const dtP=ts=>{const d=new Date(ts);return dfP(isoDate(d))+' '+hhmm(d)};
+const PAGE={'80':'@page{size:80mm auto;margin:3mm}#print .doc{width:74mm;font-size:11px}','58':'@page{size:58mm auto;margin:2mm}#print .doc{width:54mm;font-size:9.5px}','a4':'@page{size:A4;margin:12mm}#print .doc{width:100%;font-size:13px}#print .rc{max-width:130mm;margin:0 auto}'};
+const KhPrint={
+  loadQr(){return window.qrcode?Promise.resolve():new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js';s.onload=ok;s.onerror=ko;document.head.appendChild(s)})},
+  qr(text,cell=4){const q=qrcode(0,'M');q.addData(text);q.make();return q.createSvgTag({cellSize:cell,margin:1,scalable:true})},
+  async qrOrEmpty(text,cell){try{await KhPrint.loadQr();return KhPrint.qr(text,cell)}catch(e){return ''}},
+  // fills #print (created if missing) and opens the print dialog at the chosen size
+  print(html,size){size=PAGE[size]?size:'80';let p=document.getElementById('print');if(!p){p=document.createElement('div');p.id='print';document.body.appendChild(p)}
+    let st=document.getElementById('khp');if(!st){st=document.createElement('style');st.id='khp';document.head.appendChild(st)}
+    st.textContent=`#print{display:none}@media print{body>*:not(#print){display:none!important}html,body{background:#fff!important;max-width:none!important;width:auto!important;margin:0!important;padding:0!important}#print{display:block!important;padding:0!important;color:#000;background:#fff}${PAGE[size]}
+      #print .doc{font-family:"IBM Plex Sans Arabic","Readex Pro",system-ui,sans-serif;line-height:1.45}#print .c{text-align:center}#print .shop{font-size:1.35em}
+      #print .t{text-align:center;font-weight:700;border:1.5px solid #000;border-radius:4px;padding:3px;margin:6px 0;font-size:1.15em}#print .h{font-weight:700;margin:8px 0 2px;border-bottom:1px solid #000}
+      #print table{width:100%;border-collapse:collapse}#print td,#print th{padding:2px 0;vertical-align:top;text-align:start;border:0}#print td.n{text-align:end;white-space:nowrap;padding-inline-start:6px}
+      #print tr.tot td{border-top:1px dashed #000;padding-top:4px}#print tr.v td{text-decoration:line-through}#print table.bal{margin-top:8px;border-top:1px solid #000}
+      #print table.it th{font-size:.9em;border-bottom:1px solid #999}#print .rsig{margin-top:8px}#print .rsig img{max-width:100%;max-height:22mm;display:block;margin:2px auto}#print .rsig .line{border-bottom:1px solid #000;height:12mm}
+      #print .qr svg{width:24mm;height:24mm;margin-top:8px}#print .ft{margin-top:6px;font-size:.85em;color:#333}
+      #print .psheet h1{font-size:30px;margin:0}#print .psheet table td,#print .psheet table th{border-bottom:1px solid #999;padding:8px 6px;font-size:16px}#print .psheet .cut td{border-top:3px dashed #000;font-weight:700;text-align:center}}`;
+    p.innerHTML=`<div class="doc">${html}</div>`;setTimeout(()=>window.print(),120)},
+  // kind: pay = receipt of the payment · ret = receipt of the returned goods · all = both on one paper
+  receipt(rc,kind,qrSvg){const t=I18N.t,M=t('methods'),cur=' '+t('cur');const ret=kind!=='pay'&&rc.ret,pay=kind!=='ret'&&rc.payments.length;
+    const row=(a,b,cls='')=>`<tr class="${cls}"><td>${a}</td><td class="n">${b}</td></tr>`;
+    let h=`<div class="rc"><div class="c"><b class="shop">${escH(rc.shop.name)}</b><div>${[escH(rc.shop.city||''),rc.shop.phone?String.fromCharCode(0x2066)+escH(rc.shop.phone)+String.fromCharCode(0x2069):''].filter(Boolean).join(' · ')}</div></div>
+      <div class="t">${kind==='pay'?t('rcTitlePay'):kind==='ret'?t('rcTitleRet'):t('rcTitleAll')}</div>
+      <table>${row(t('rcNo'),'⁦'+escH(rc.receipt_no)+'⁩')}${row(t('rcDate'),'⁦'+dtP(rc.at)+'⁩')}${row(t('rcSupplier'),escH(rc.supplier||''))}${rc.receiver?row(t('rcCollector'),escH(rc.receiver)):''}</table>`;
+    if(pay)h+=`<div class="h">${t('rcPayments')}</div><table>${rc.payments.map(p=>row(escH(M[p.method]||p.method)+(p.cheque_no?' ⁦'+escH(p.cheque_no)+'⁩':'')+(p.bank?' · '+escH(p.bank):'')+(p.cheque_due?'<br><small>'+t('rcCashOn',dfP(p.cheque_due))+'</small>':'')+(p.void?' <b>('+t('rcVoid')+')</b>':''),nfP(p.amount),p.void?'v':'')).join('')}
+      ${row('<b>'+t('rcTotalPaid')+'</b>','<b>'+nfP(rc.total_paid)+cur+'</b>','tot')}</table>`;
+    if(ret)h+=`<div class="h">${t('rcReturn')}${rc.ret.ref?' · ⁦'+escH(rc.ret.ref)+'⁩':''}${rc.ret.void?' ('+t('rcVoid')+')':''}</div>
+      ${(rc.ret.items||[]).length?`<table class="it"><tr><th>${t('rcItem')}</th><th>${t('rcQty')}</th><th>${t('rcReason')}</th></tr>${rc.ret.items.map(i=>`<tr><td>${escH(i.name)}</td><td>${nfP(i.qty)}</td><td>${escH(t('retReasons')[i.reason]||'')}</td></tr>`).join('')}</table>`:''}
+      <table>${row('<b>'+t('rcTotalRet')+'</b>','<b>'+nfP(rc.ret.amount)+cur+'</b>','tot')}</table>`;
+    h+=`<table class="bal">${row(t('rcBalBefore'),nfP(rc.balance_before)+cur)}${row('<b>'+t('rcBalAfter')+'</b>','<b>'+nfP(rc.balance_after)+cur+'</b>')}</table>
+      <div class="rsig"><div>${t('rcSig')}${rc.receiver?' — '+escH(rc.receiver):''}</div>${rc.signature?`<img src="${escH(rc.signature)}">`:rc.signed?`<div>✍️ ${t('signedOk')}</div>`:'<div class="line"></div>'}</div>
+      ${qrSvg?`<div class="c qr">${qrSvg}<div>${t('rcVerify')}</div></div>`:''}<div class="c ft">${t('rcFoot')}</div></div>`;
+    return h}
+};
+
+window.KhDay={board,boardOf,balance,slots,demo,errKey,localDate,todayIso,addDays,dow,hhmm,ACTIVE,receiptOf};
+window.KhPrint=KhPrint;
 })();

@@ -418,7 +418,42 @@ const D={
  cpNoSlots:['لا مواعيد متاحة في هذا اليوم','Aucun créneau libre ce jour-là'], cpBooked:['✓ حُجز موعدك {0}','✓ Rendez-vous réservé {0}'],
  cpMyAppt:['موعدك: {0}','Votre rendez-vous : {0}'], cpCancelAppt:['إلغاء الموعد','Annuler le rendez-vous'], cpApptCancelled:['✓ أُلغي الموعد','✓ Rendez-vous annulé'],
  cpNoWindows:['المحل لم يحدد ساعات للمواعيد بعد','Le magasin n’a pas encore fixé d’horaires de rendez-vous'], cpConfirmBook:['تأكيد الحجز','Confirmer'],
- cpQrPick:['لأي مورد تأخذ الرقم؟','Pour quel fournisseur ?'], cpGpsWait:['جاري تحديد موقعك…','Localisation en cours…'], cpRefresh:['تحديث','Actualiser']
+ cpQrPick:['لأي مورد تأخذ الرقم؟','Pour quel fournisseur ?'], cpGpsWait:['جاري تحديد موقعك…','Localisation en cours…'], cpRefresh:['تحديث','Actualiser'],
+
+ // ---------- phase 4: collection with returns, receipts, printing ----------
+ qColl:['تحصيل','Encaissement'], qCollS:['دفعة + إرجاع سلع (اختياري)','Paiement + retour (facultatif)'],
+ ccTitle:['تحصيل','Encaissement'], ccPays:['الدفع','Paiement'], ccAddPay:['+ طريقة دفع أخرى','+ Autre moyen de paiement'],
+ ccRetToggle:['↩️ إرجاع سلع مع هذا التحصيل','↩️ Retour de marchandises avec cet encaissement'],
+ ccRetAmount:['مبلغ الإرجاع ({0})','Montant du retour ({0})'], ccRetRef:['رقم وصل الإرجاع','N° du bon de retour'],
+ ccItems:['السلع المرجعة (اختياري)','Articles retournés (facultatif)'], ccItemName:['السلعة','Article'], ccItemQty:['الكمية','Qté'], ccAddItem:['+ سلعة','+ Article'],
+ ccRetPhoto:['صورة وصل الإرجاع','Photo du bon de retour'], ccSig:['توقيع المحصّل','Signature du collecteur'], ccSave:['سجّل التحصيل','Enregistrer l’encaissement'],
+ ccErrEmpty:['أدخل مبلغ الدفع أو الإرجاع','Saisissez un paiement ou un retour'], ccErrAmount:['مبلغ غير صحيح','Montant invalide'],
+ ccSum:['دفع {0} · إرجاع {1}','Payé {0} · retour {1}'], ccNewBal:['الرصيد بعد التحصيل','Solde après encaissement'],
+ ccDone:['تم التحصيل','Encaissement enregistré'], ccReceiptNo:['وصل رقم {0}','Reçu n° {0}'],
+ ccPrintPay:['🖨️ وصل التحصيل','🖨️ Reçu de paiement'], ccPrintRet:['🖨️ وصل الإرجاع','🖨️ Bon de retour'], ccPrintAll:['🖨️ الوصل المجمّع','🖨️ Reçu complet'],
+ ccSendWa:['أرسل الوصل على واتساب','Envoyer le reçu sur WhatsApp'], ccOpenReceipt:['🧾 الوصل {0}','🧾 Reçu {0}'],
+ retReasons:[{expired:'منتهي الصلاحية',damaged:'تالف',not_ordered:'غير مطلوب',other:'آخر'},{expired:'Périmé',damaged:'Abîmé',not_ordered:'Non commandé',other:'Autre'}],
+ waCollect:[o=>`✅ *وصل تحصيل ${o.no}* — ${o.shop}\n\nالمورد: ${o.sup}${o.receiver?'\nالمحصّل: '+o.receiver+(o.signed?' (موقّع ✍️)':''):''}\nالتاريخ: ${o.date}\n${o.paid?'المدفوع: *'+o.paid+'* ('+o.methods+')\n':''}${o.ret?'+ إرجاع سلع بقيمة *'+o.ret+'*'+(o.retRef?' (وصل رقم '+o.retRef+')':'')+'\n':''}\nالرصيد المتبقي: *${o.bal}*\n\nالتحقق من الوصل:\n${o.verify}\n\nكشف الحساب الكامل:\n${o.link}\n\n_مُرسل عبر تطبيق خلاص_`,
+            o=>`✅ *Reçu d’encaissement ${o.no}* — ${o.shop}\n\nFournisseur : ${o.sup}${o.receiver?'\nCollecteur : '+o.receiver+(o.signed?' (signé ✍️)':''):''}\nDate : ${o.date}\n${o.paid?'Payé : *'+o.paid+'* ('+o.methods+')\n':''}${o.ret?'+ retour de marchandises : *'+o.ret+'*'+(o.retRef?' (bon n° '+o.retRef+')':'')+'\n':''}\nSolde restant : *${o.bal}*\n\nVérifier le reçu :\n${o.verify}\n\nRelevé complet :\n${o.link}\n\n_Envoyé via l’appli Khlass_`],
+ rcTitlePay:['وصل تحصيل','Reçu de paiement'], rcTitleRet:['وصل إرجاع سلع','Bon de retour'], rcTitleAll:['وصل تحصيل وإرجاع','Reçu paiement et retour'],
+ rcNo:['رقم الوصل','N° du reçu'], rcDate:['التاريخ','Date'], rcSupplier:['المورد','Fournisseur'], rcCollector:['المحصّل','Collecteur'],
+ rcPayments:['الدفع','Paiement'], rcCashOn:['يُصرف في {0}','Encaissable le {0}'], rcVoid:['ملغاة','annulé'], rcTotalPaid:['المجموع المدفوع','Total payé'],
+ rcReturn:['السلع المرجعة','Marchandises retournées'], rcItem:['السلعة','Article'], rcQty:['الكمية','Qté'], rcReason:['السبب','Motif'], rcTotalRet:['مبلغ الإرجاع','Montant du retour'],
+ rcBalBefore:['الرصيد قبل','Solde avant'], rcBalAfter:['الرصيد بعد','Solde après'], rcSig:['توقيع المحصّل','Signature du collecteur'],
+ rcVerify:['امسح الرمز للتأكد من صحة الوصل','Scannez pour vérifier ce reçu'], rcFoot:['خلاص · Khlass — دفتر الموردين','Khlass · خلاص — carnet fournisseurs'],
+ csPrint:['مقاس الطباعة (الوصولات)','Format d’impression (reçus)'], printSizes:[{'80':'حراري 80 مم','58':'حراري 58 مم',a4:'ورق A4'},{'80':'Thermique 80 mm','58':'Thermique 58 mm',a4:'Papier A4'}],
+ csSticker:['🖨️ ملصق الباب الدائم','🖨️ Affiche permanente pour la porte'],
+ csStickerD:['رمز ثابت يُلصق على الباب مرة واحدة. للحماية من صورة الرمز المرسلة من بعيد، فعّل التحقق من الموقع.','Un code fixe à coller une fois sur la porte. Pour éviter qu’une photo du code serve à distance, activez la vérification de position.'],
+ dqPrintQueue:['🖨️ طابور اليوم','🖨️ File du jour'], dqPrintAppts:['🖨️ المواعيد','🖨️ Rendez-vous'],
+ pqTitle:['طابور التحصيل','File d’encaissement'], pqInfo:['الدفع ابتداءً من {0} · الحد الأقصى {1} محصّلين','Paiements dès {0} · maximum {1} collecteurs'],
+ pqNo:['الرقم','N°'], pqCut:['✂ الميزانية تكفي حتى الرقم {0}','✂ Le budget suffit jusqu’au numéro {0}'], pqCutNone:['✂ الميزانية لا تكفي أحداً في الطابور','✂ Le budget ne suffit à personne dans la file'],
+ pqPartial:['✂ ما تبقى من الميزانية يكفي جزئياً للرقم {0}','✂ Le reste du budget couvre en partie le numéro {0}'], pqScan:['سجّل دورك أو حدّث القائمة بمسح الرمز','Prenez votre numéro ou actualisez la liste en scannant le code'], pqAt:['طُبعت في {0}','Imprimé le {0}'],
+ paTime:['الساعة','Heure'], stickerSub:['امسح الرمز بكاميرا هاتفك لتأخذ رقمك (للمحصّلين المرتبطين بالمحل)','Scannez avec l’appareil photo pour prendre votre numéro (collecteurs liés au magasin)'],
+ cpHist:['سجلي','Historique'], cpHistToday:['اليوم','Aujourd’hui'], cpHistWeek:['7 أيام','7 jours'], cpHistMonth:['30 يوماً','30 jours'],
+ cpHistNone:['لا توجد وصولات بعد','Aucun reçu pour l’instant'], cpHistRet:['+ إرجاع {0}','+ retour {0}'],
+ vfTitle:['التحقق من وصل','Vérification d’un reçu'], vfOk:['✓ وصل حقيقي مسجّل في خلاص','✓ Reçu authentique enregistré dans Khlass'],
+ vfVoided:['⚠️ أُلغي جزء من هذا الوصل بعد تسجيله','⚠️ Une partie de ce reçu a été annulée après son enregistrement'],
+ vfBad:['✕ وصل غير موجود','✕ Reçu introuvable'], vfBadP:['تأكد من الرابط، أو اطلب من المحل نسخة جديدة من الوصل.','Vérifiez le lien ou demandez une nouvelle copie au magasin.']
 };
 
 // Demo data names (Arabic ⇄ French). Only exact matches are swapped on language change.

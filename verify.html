@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>التحقق من وصل · خلاص</title>
+<meta name="theme-color" content="#0B3D33">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="i18n.js"></script>
+<style>
+:root{--ink:#0E1A24;--mute:#66737F;--line:#E4E9E7;--pri:#0B7A5E;--deep:#0B3D33;--gold:#F2B33D;--red:#E5484D}
+*{box-sizing:border-box}body{margin:0;background:#F3F5F4;color:var(--ink);font-family:"IBM Plex Sans Arabic",system-ui,sans-serif;font-size:15px}
+h1,.num{font-family:"Readex Pro","IBM Plex Sans Arabic",sans-serif}.num{font-variant-numeric:tabular-nums}
+.w{max-width:560px;margin:0 auto;padding:16px 16px 40px}
+.hd{position:relative;border-radius:24px;padding:22px 20px;margin-bottom:12px;color:#fff;background:radial-gradient(120% 140% at 100% 0%,#14946f,#0B5A47 45%,#0B3D33)}
+.hd.warn{background:linear-gradient(135deg,#B86A00,#7A4300)}.hd.bad{background:linear-gradient(135deg,#B3262B,#6E1013)}
+.hd h1{margin:30px 0 4px;font-size:21px}.hd small{opacity:.85}.hd .lang-top{position:absolute;top:14px;inset-inline-end:14px}
+.card{background:#fff;border-radius:18px;padding:14px 16px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 6px 20px rgba(0,0,0,.05);margin-bottom:12px}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px dashed var(--line)}.kv:last-child{border:0}.kv span{color:var(--mute)}
+.lsw{display:inline-flex;gap:2px;background:rgba(255,255,255,.16);border-radius:99px;padding:3px}.lsw button{border:0;background:none;color:inherit;padding:6px 12px;border-radius:99px;font:600 13px "Readex Pro",sans-serif;cursor:pointer}.lsw button.on{background:#fff;color:var(--deep)}
+.mute{color:var(--mute)}.foot{text-align:center;margin-top:22px;font-size:13px;color:var(--mute)}
+</style>
+</head>
+<body>
+<div class="w" id="app"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
+<script src="day.js"></script>
+<script>
+// صفحة عامة: تؤكد أن الوصل (رمز QR المطبوع عليه) مسجّل حقاً في خلاص. لا تحتاج دخولاً.
+const SB_URL='https://zgbwgysosyxsswctjmoh.supabase.co';
+const SB_KEY='sb_publishable_L8x38aUn7oNplUihaT5M4w_y1OlnOkY';
+const t=I18N.t;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=n=>'⁦'+Math.round(+n||0).toLocaleString('fr-FR').replace(/[  ]/g,' ')+'⁩';
+const dt=ts=>{const d=new Date(ts);const p=n=>String(n).padStart(2,'0');return '⁦'+p(d.getDate())+'/'+p(d.getMonth()+1)+'/'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes())+'⁩'};
+const DEMO=new URLSearchParams(location.search).has('demo');
+const id=location.hash.slice(1);
+let R;
+function switchLang(l){I18N.setLang(l);render()}
+function render(){document.title=t('vfTitle')+' · '+t('brand');
+  const kind=!R?'bad':R.voided?'warn':'ok';
+  document.getElementById('app').innerHTML=`<div class="hd ${kind==='ok'?'':kind}"><div class="lang-top">${I18N.langSwitch()}</div><small>${t('vfTitle')}</small>
+    <h1>${kind==='ok'?t('vfOk'):kind==='warn'?t('vfVoided'):t('vfBad')}</h1>${R?`<small>${esc(R.shop)}${R.city?' · '+esc(R.city):''}</small>`:`<small>${t('vfBadP')}</small>`}</div>
+  ${R?`<div class="card"><div class="kv"><span>${t('rcNo')}</span><b class="num">⁦${esc(R.receipt_no)}⁩</b></div><div class="kv"><span>${t('rcDate')}</span><b>${dt(R.at)}</b></div>
+    <div class="kv"><span>${t('rcSupplier')}</span><b>${esc(R.supplier)}</b></div>${R.receiver?`<div class="kv"><span>${t('rcCollector')}</span><b>${esc(R.receiver)}</b></div>`:''}
+    ${+R.total_paid?`<div class="kv"><span>${t('rcTotalPaid')}</span><b class="num">${nf(R.total_paid)} ${t('cur')}</b></div>`:''}${+R.total_returned?`<div class="kv"><span>${t('rcTotalRet')}</span><b class="num">${nf(R.total_returned)} ${t('cur')}</b></div>`:''}</div>`:''}
+  <div class="foot">${t('rcFoot')}</div>`}
+(async()=>{
+  try{if(!id)R=null;
+    else if(DEMO){const D=JSON.parse(localStorage.getItem('kh_demo')||'null');R=D?KhDay.demo.verify(D,id):null}
+    else{const sb=window.supabase.createClient(SB_URL,SB_KEY);const {data,error}=await sb.rpc('receipt_verify',{p_id:id});R=error?null:data}}
+  catch(e){R=null}
+  render()})();
+</script>
+</body>
+</html>
