@@ -59,6 +59,7 @@ button,input,select{font:inherit;color:inherit}
 </style>
 </head>
 <body>
+<script src="splash.js" data-sub="spCollector"></script>
 <div id="app"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
 <script>
@@ -103,7 +104,7 @@ const C={
   async home(){
     if(MODE==='demo'){const D=LS.get('kh_demo',null);if(!D||!D.collectors)return null;const me=D.collectors.find(c=>c.user_id==='demo-collector');if(!me)return null;const act=isActiveShop(D.shop);
       return {me,links:D.links.filter(l=>l.collector_id===me.id).map(l=>{const s=D.suppliers.find(x=>x.id===l.supplier_id),on=l.status==='active'&&act;
-        return {link_id:l.id,status:l.status,shop:{id:D.shop.id,name:D.shop.name,city:D.shop.city,phone:D.shop.phone,active:act},supplier:{id:s.id,name:s.name,collection_mode:s.collection_mode||'queue'},settings:D.settings?{...D.settings,gps:!!D.settings.gps_check&&D.settings.gps_lat!=null}:null,today:on?KhDay.demo.linkToday(D,l):null,
+        return {link_id:l.id,status:l.status,shop:{id:D.shop.id,name:D.shop.name,city:D.shop.city,phone:D.shop.phone,active:act},supplier:{id:s.id,name:s.name,collection_mode:s.collection_mode||'queue'},settings:D.settings?{...D.settings,gps:!!D.settings.gps_check&&D.settings.gps_lat!=null}:null,today:on?KhDay.demo.linkToday(D,l):null,manager_phone:l.status==='active'?s.manager_phone||null:null,manager_pending:l.status==='active'?s.manager_phone_suggested||null:null,
           balance:on?demoBalance(D,s.id):null,pending_cheques:on?D.payments.filter(p=>p.supplier_id===s.id&&!p.void&&p.method==='cheque'&&p.cheque_status==='pending').reduce((a,p)=>a+ +p.amount,0):null}})}}
     const {data,error}=await sb.rpc('collector_home');if(error)throw error;return data},
   async statement(linkId){
@@ -129,6 +130,7 @@ const C={
   async slots(linkId,date){if(MODE==='demo')return demoRun(D=>KhDay.demo.slots(D,linkId,DEMO_UID,date));const {data,error}=await sb.rpc('collector_slots',{p_link:linkId,p_date:date});if(error)throw error;return data},
   async book(linkId,starts){if(MODE==='demo')return demoRun(D=>KhDay.demo.book(D,linkId,DEMO_UID,starts));const {data,error}=await sb.rpc('collector_book',{p_link:linkId,p_starts:starts});if(error)throw error;return data},
   async cancelAppt(id){if(MODE==='demo')return demoRun(D=>KhDay.demo.cancelAppt(D,id,DEMO_UID));const {error}=await sb.rpc('collector_cancel_appt',{p_appt:id});if(error)throw error},
+  async suggestManager(linkId,phone){if(MODE==='demo')return demoRun(D=>KhDay.demo.suggestManager(D,linkId,DEMO_UID,phone));const {error}=await sb.rpc('collector_suggest_manager',{p_link:linkId,p_phone:phone});if(error)throw error},
   async receipts(){if(MODE==='demo'){const D=LS.get('kh_demo',null);return D?KhDay.demo.receipts(D,DEMO_UID):[]}const {data,error}=await sb.rpc('collector_receipts');if(error)throw error;return data||[]},
   async doorInfo(code){if(MODE==='demo')return demoRun(D=>KhDay.demo.doorInfo(D,code,DEMO_UID));const {data,error}=await sb.rpc('collector_door_info',{p_code:code});if(error)throw error;return data},
   async qrInfo(tk){if(MODE==='demo')return demoRun(D=>KhDay.demo.qrInfo(D,tk,DEMO_UID));const {data,error}=await sb.rpc('collector_qr_info',{p_token:tk});if(error)throw error;return data},
@@ -243,7 +245,8 @@ function vShops(){
     return `<div class="card"><div style="display:flex;align-items:center;gap:10px"><div class="av" style="background:${colorOf(l.shop.name)}">${esc(String(l.shop.name).trim()[0])}</div><div style="flex:1;min-width:0"><b>${esc(l.shop.name)}</b><div class="mute" style="font-size:12.5px">${t('cpForSup',esc(l.supplier.name))}</div></div></div>
     ${blk||off?`<div class="line"><i>${blk?'⛔':'⏸️'}</i><span class="mute">${blk?t('cpBlocked'):t('cpShopOff')}</span></div>`:`
       <div class="hero" style="margin:12px 0 10px"><small>${t('cpDue')}</small><div class="big num">${da(l.balance)}</div>${+l.pending_cheques?`<small>${t('cpPendChq',da(l.pending_cheques))}</small>`:''}</div>
-      <button class="btn ghost" onclick="openStatement('${l.link_id}')">📄 ${t('cpStatement')}</button>`}</div>`}).join('')}
+      <button class="btn ghost" onclick="openStatement('${l.link_id}')">📄 ${t('cpStatement')}</button>
+      <div class="line" style="margin-top:10px;align-items:center"><i>👔</i><div style="flex:1;min-width:0"><b style="font-size:13.5px">${t('cpMgrT')}</b><div class="mute" style="font-size:12.5px">${l.manager_phone?t('cpMgrCurrent',ltr(esc(l.manager_phone))):''}${l.manager_phone&&l.manager_pending?' · ':''}${l.manager_pending?t('cpMgrPending',ltr(esc(l.manager_pending))):''}${!l.manager_phone&&!l.manager_pending?'—':''}</div></div><button class="lnk" onclick="mgrSheet('${l.link_id}')">✏️</button></div>`}</div>`}).join('')}
 let sheetEl=null;
 function closeSheet(){if(sheetEl){sheetEl.remove();sheetEl=null}}
 function sheet(title,html){closeSheet();sheetEl=document.createElement('div');sheetEl.className='ov';sheetEl.innerHTML=`<div class="sheet"><div class="hd"><h2>${esc(title)}</h2><button class="ib" onclick="closeSheet()">✕</button></div>${html}</div>`;sheetEl.addEventListener('click',e=>{if(e.target===sheetEl)closeSheet()});document.body.appendChild(sheetEl)}
@@ -258,6 +261,10 @@ async function openStatement(linkId){
     <div style="text-align:end"><b class="num ${cr?'grn':''}">${nf(e.amount,cr?'−':'+')}</b><div class="mute num" style="font-size:11.5px">${nf(r)}</div></div></div>`}).join('')}
     ${+D.supplier.opening?`<div class="row"><div class="dot" style="background:#EEF1F0">📒</div><div style="flex:1">${t('openingBal')}</div><b class="num">${nf(D.supplier.opening)}</b></div>`:''}</div>`)}
 
+// ---------- رقم مسؤولي (يعتمده صاحب المحل) ----------
+function mgrSheet(linkId){const l=H.links.find(x=>x.link_id===linkId);
+  sheet(t('cpMgrT')+' · '+l.supplier.name,`<p class="mute" style="margin-top:0;line-height:1.7">${t('cpMgrP')}</p><div class="f"><label>${t('phone')}</label><input id="mp" type="tel" inputmode="tel" dir="ltr" value="${escA(l.manager_pending||l.manager_phone||'')}" placeholder="0550 12 34 56"></div><button class="btn" id="mgo">${t('cpMgrSave')}</button>`);
+  $('#mgo').onclick=async()=>{try{await C.suggestManager(linkId,$('#mp').value.trim());closeSheet();toast(t('cpMgrSent'));reload()}catch(e){cErr(e)}}}
 // ---------- سجلي: وصولات التحصيل ----------
 function vHist(){
   if(HR===null){C.receipts().then(r=>{HR=r;render()}).catch(e=>{HR=[];cErr(e)});return `<div class="card empty">…</div>`}

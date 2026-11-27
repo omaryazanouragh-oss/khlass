@@ -9,6 +9,7 @@
 <link rel="icon" href="icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="i18n.js"></script>
+<script src="xlsx.js"></script>
 <style>
 :root{--bg:#F3F5F4;--ink:#0E1A24;--mute:#66737F;--line:#E4E9E7;--pri:#0B7A5E;--pri2:#0FA37A;--deep:#0B3D33;--gold:#F2B33D;--red:#E5484D;--amber:#E88A0C;--blue:#3E63DD;--sh:0 1px 2px rgba(14,26,36,.05),0 6px 20px rgba(14,26,36,.06)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -53,6 +54,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 </style>
 </head>
 <body>
+<script src="splash.js" data-sub="spAdmin"></script>
 <div id="app"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
 <script>
@@ -79,7 +81,7 @@ function toast(m){const el=document.createElement('div');el.className='toast';el
 const LOGO=`<svg width="36" height="36" viewBox="0 0 64 64"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#16B386"/><stop offset="1" stop-color="#0B3D33"/></linearGradient></defs><rect width="64" height="64" rx="18" fill="url(#lg)"/><path d="M18 33l9 9 19-20" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="48" cy="46" r="6" fill="#F2B33D"/></svg>`;
 // effective status: an active shop whose subscription date has passed is "expired"
 const eff=s=>s.status==='active'&&(!s.subscription_until||s.subscription_until<today())?'expired':s.status;
-const MODE=SB_URL?'live':'demo';
+const MODE=new URLSearchParams(location.search).has('demo')||!SB_URL?'demo':'live';   // ?demo = example data (kh_demo + fake shops), never the live database
 let sb=null,isAdmin=false,shops=[],stats=null,filter='all',q='';
 
 // ======================= البيانات =======================
@@ -131,7 +133,7 @@ function render(){
   const card=(k,v,cls='')=>`<div class="st ${filter===k?'on':''}" onclick="filter=filter==='${k}'?'all':'${k}';render()"><span>${t({active:'adActive',pending:'adPending',expired:'adExpired',suspended:'adSuspended'}[k])}</span><b class="num ${cls}">${v}</b></div>`;
   const mx=Math.max(1,...(stats.months||[]).map(m=>+m.total));
   $('#app').innerHTML=`${MODE==='demo'?`<div class="ribbon">${t('adDemo')}</div>`:''}
-  <div class="top"><div style="flex:none">${LOGO}</div><h1>${t('adHead')}</h1>${I18N.langSwitch()}<button class="ib" onclick="reload()" title="${t('adRefresh')}">↻</button>${MODE==='live'?`<button class="ib" onclick="logout()">${t('adLogout')}</button>`:''}</div>
+  <div class="top"><div style="flex:none">${LOGO}</div><h1>${t('adHead')}</h1>${I18N.langSwitch()}<button class="ib" onclick="reload()" title="${t('adRefresh')}">↻</button><button class="ib" style="width:auto;padding:0 10px" onclick="exportAdmin()">${t('xaExport')}</button>${MODE==='live'?`<button class="ib" onclick="logout()">${t('adLogout')}</button>`:''}</div>
   <div class="w">
   <div class="stats">${card('pending',stats.pending,stats.pending?'':'mute')}${card('active',stats.active,'grn')}${card('expired',stats.expired,stats.expired?'red':'mute')}${card('suspended',stats.suspended,'mute')}</div>
   <div class="stats" style="margin-top:0"><div class="st" style="cursor:default"><span>${t('adExpiring7')}</span><b class="num">${stats.expiring7}</b></div><div class="st" style="cursor:default"><span>${t('adMembers')}</span><b class="num">${stats.members}</b></div><div class="st" style="cursor:default"><span>${t('adCollectors')}</span><b style="font-size:15px;margin-top:8px" class="mute">${stats.collectors??t('adSoon')}</b></div>
@@ -143,6 +145,38 @@ function render(){
     <div class="mid"><b>${esc(s.name)}${s.demo?' <span class="pill s-pending" style="font-size:10.5px">demo</span>':''}</b><small>${esc(s.city||'')} · ${esc(s.owner_name||'—')} · ${ltr(esc(s.owner_phone||''))}</small><small>${t('adUsers',s.members,s.suppliers)}${+s.paid_month?' · '+t('adPaidMonth',da(s.paid_month)):''}</small></div>
     <div class="end"><span class="pill s-${e}">${t('adStatus')[e]}</span><small>${e==='pending'?t('adCreated',dfmt(s.created_at)):s.subscription_until?t('adUntil',dfmt(s.subscription_until)):''}</small>${n!=null&&e!=='pending'&&e!=='suspended'?`<small class="${n<0?'red':n<=7?'':'mute'}" style="${n>=0&&n<=7?'color:var(--amber);font-weight:600':''}">${t('adDaysLeft',n)}</small>`:''}</div></div>`}).join('')||`<div class="empty">${t('adNoShops')}</div>`}</div>
   </div>`}
+
+// ---------- تصدير Excel: المحلات والاشتراكات ----------
+async function exportAdmin(){if(!stats)return;try{await KhXlsx.load()}catch(e){return toast(t('err',e.message))}
+  const X=KhXlsx,wb=X.newBook(),rtl=I18N.rtl,N=t('xaSheets'),T=today(),stL=t('adStatus'),PL=t('planL')||{};
+  const wsSum=wb.addWorksheet(X.sheetName(N[0]),{properties:{tabColor:{argb:'FFF2B33D'}}});
+  // shops
+  const wsS=wb.addWorksheet(X.sheetName(N[1]),{properties:{tabColor:{argb:'FF0B7A5E'}}});
+  const L=[...shops].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
+  const left=s=>s.subscription_until?daysBetween(T,s.subscription_until):null;
+  const rowsS=L.map(s=>[s.name,s.city||'',s.owner_name||'',s.owner_phone||'',stL[eff(s)],PL[s.plan]||s.plan||'',X.d(s.subscription_until),left(s),X.d(s.created_at),+s.members||0,+s.suppliers||0,Math.round(+s.paid_month||0),X.d(s.last_activity),s.admin_note||'']);
+  const colorMap={[stL.active]:'green',[stL.pending]:'amber',[stL.expired]:'red',[stL.suspended]:'gray'};
+  const tS=X.table(wsS,{rtl,total:t('xlTotal'),rows:rowsS,colors:{col:4,map:colorMap},cols:[{h:t('xaShop'),w:28},{h:t('xaCity'),w:16},{h:t('xaOwner'),w:16},{h:t('xaPhone'),w:14},{h:t('xaStatus'),w:13},{h:t('xaPlan'),w:12},{h:t('xaUntil'),w:14,fmt:'date'},{h:t('xaDaysLeft'),w:12,fmt:'int'},{h:t('xaCreated'),w:13,fmt:'date'},{h:t('xaMembers'),w:11,fmt:'int',sum:true},{h:t('xaSups'),w:11,fmt:'int',sum:true},{h:t('xaPaidMonth'),w:17,fmt:'money',sum:true},{h:t('xaLast'),w:13,fmt:'date'},{h:t('xaNote'),w:24,wrap:true}]});
+  rowsS.forEach((r,i)=>{const rr=tS.first+i;if(r[6])wsS.getCell(rr,8).value={formula:`IF(G${rr}="","",G${rr}-TODAY())`,result:r[7]}});
+  // subscriptions (by end date)
+  const wsA=wb.addWorksheet(X.sheetName(N[2]));
+  const subs=L.filter(s=>s.subscription_until).sort((a,b)=>a.subscription_until.localeCompare(b.subscription_until));
+  const rowsA=subs.map(s=>[s.name,s.owner_name||'',s.owner_phone||'',PL[s.plan]||s.plan||'',X.d(s.subscription_until),left(s),stL[eff(s)]]);
+  const tA=X.table(wsA,{rtl,rows:rowsA,colors:{col:6,map:colorMap},cols:[{h:t('xaShop'),w:28},{h:t('xaOwner'),w:16},{h:t('xaPhone'),w:14},{h:t('xaPlan'),w:12},{h:t('xaUntil'),w:14,fmt:'date'},{h:t('xaDaysLeft'),w:12,fmt:'int'},{h:t('xaStatus'),w:13}]});
+  rowsA.forEach((r,i)=>{const rr=tA.first+i,c=wsA.getCell(rr,6);c.value={formula:`E${rr}-TODAY()`,result:r[5]};if(r[5]!=null&&r[5]<=7)c.font={bold:true,color:{argb:r[5]<0?'FFC22B30':'FFA35F00'}}});
+  // payments recorded per month (all shops)
+  const wsM=wb.addWorksheet(X.sheetName(N[3]));
+  const rowsM=(stats.months||[]).map(m=>[m.month,Math.round(+m.total||0)]);
+  X.table(wsM,{rtl,total:t('xlTotal'),rows:rowsM,cols:[{h:t('xaMonth'),w:14},{h:t('xlAmount'),w:20,fmt:'money',sum:true}]});
+  // summary: counts as COUNTIF formulas on the shops sheet
+  X.title(wsSum,[t('xaTitle'),t('xlMadeAt',dfmt(T))],{span:3});
+  const sN=wsS.name,cnt=k=>({formula:`COUNTIF(${X.ref(sN,'E'+tS.first+':E'+tS.last)},"${stL[k]}")`,result:L.filter(s=>eff(s)===k).length});
+  const rowsSum=[[stL.active,cnt('active')],[stL.pending,cnt('pending')],[stL.expired,cnt('expired')],[stL.suspended,cnt('suspended')],[t('adExpiring7'),stats.expiring7||0],
+    [t('xaMembers'),{formula:X.ref(sN,'J'+tS.totalRow),result:rowsS.reduce((a,r)=>a+r[9],0)}],[t('xaSups'),{formula:X.ref(sN,'K'+tS.totalRow),result:rowsS.reduce((a,r)=>a+r[10],0)}],[t('adCollectors'),stats.collectors??'—'],
+    [t('xaPaidMonth'),{formula:X.ref(sN,'L'+tS.totalRow),result:rowsS.reduce((a,r)=>a+r[11],0)}]];
+  X.table(wsSum,{rtl,start:4,rows:rowsSum,cols:[{h:t('xlItem'),w:32},{h:t('xaCount'),w:18,fmt:'int'},{h:'',w:4}]});
+  wsSum.getCell(4+rowsSum.length,2).numFmt=X.MONEY;
+  await X.save(wb,'Khlass_admin_'+T+'.xlsx');toast(t('xlDone','Khlass_admin_'+T+'.xlsx'))}
 
 // ---------- shop sheet: activate / extend / suspend / devices ----------
 let sheetEl=null;

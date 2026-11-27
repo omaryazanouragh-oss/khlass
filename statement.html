@@ -9,6 +9,7 @@
 <link rel="icon" href="icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="i18n.js"></script>
+<script src="day.js"></script>
 <style>
 :root{--ink:#0E1A24;--mute:#66737F;--line:#E4E9E7;--pri:#0B7A5E;--deep:#0B3D33;--gold:#F2B33D;--red:#E5484D}
 *{box-sizing:border-box}body{margin:0;background:#F3F5F4;color:var(--ink);font-family:"IBM Plex Sans Arabic",system-ui,sans-serif;font-size:15px}
@@ -33,6 +34,7 @@ textarea{width:100%;border:1.5px solid var(--line);border-radius:13px;padding:12
 .lsw button[lang=ar]{font-family:"IBM Plex Sans Arabic",sans-serif}
 .lsw button.on{background:#fff;color:var(--deep)}
 .lsw.lt{background:#E8ECEA;color:var(--mute)}.lsw.lt button.on{color:var(--ink)}
+.dsp{border:0;background:none;color:var(--mute);font:inherit;font-size:11.5px;cursor:pointer;padding:2px 0;text-decoration:underline}.dsbox{background:#FFF7EA;border-radius:12px;padding:10px 12px;margin:6px 0 4px;font-size:13px}.dsbox select,.dsbox textarea{width:100%;border:1.5px solid var(--line);border-radius:10px;padding:9px;font:inherit;margin:4px 0 8px;background:#fff}.dsbox textarea{min-height:60px}.dsbox .btn{padding:11px;margin-bottom:6px}
 @media print{.noprint{display:none!important}body{background:#fff}.card,.hd{box-shadow:none;border:1px solid #ddd}.hd{color:#000;background:#fff}}
 </style>
 </head>
@@ -50,14 +52,16 @@ const meth=m=>t('methods')[m]||'';
 document.title=t('stTitle');document.getElementById('ld').textContent=t('stLoading');
 const h=new URLSearchParams(location.hash.slice(1));const token=h.get('t'),demo=h.get('d');
 async function rpc(fn,body){const r=await fetch(SB_URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:{'Content-Type':'application/json',apikey:SB_KEY},body:JSON.stringify(body)});if(!r.ok)throw new Error(r.status);return r.json()}
-let D=null,invalid=false;
+let D=null,invalid=false,DS=[],dsOpen=null;   // DS = disputes on lines + the shop's answers
+const demoDb=()=>{try{return JSON.parse(localStorage.getItem('kh_demo')||'null')}catch(e){return null}};
+async function loadDisputes(){try{if(D&&D.demo){const db=demoDb();DS=db&&D.token?KhDay.demo.stmtDisputes(db,D.token):[]}else if(token)DS=await rpc('statement_disputes',{p_token:token})||[]}catch(e){DS=[]}}
 // the supplier may prefer French: the switch is on the statement itself
 function switchLang(l){I18N.setLang(l);document.title=t('stTitle');if(D)draw();else if(invalid)showInvalid()}
 function showInvalid(){invalid=true;document.getElementById('w').innerHTML=`<div style="text-align:end;margin-bottom:10px">${I18N.langSwitch('lt')}</div><div class="card" style="text-align:center;padding:40px"><div style="font-size:40px">🔒</div><b>${t('stInvalid')}</b><p class="mute">${t('stAskNew')}</p></div>`}
 async function load(){
   try{if(location.hash==='#demo')D=JSON.parse(localStorage.getItem('kh_stmt_demo'));else if(demo)D=JSON.parse(decodeURIComponent(escape(atob(demo))));else if(token&&SB_URL)D=await rpc('statement_get',{p_token:token})}catch(e){D=null}
   if(!D)return showInvalid();
-  draw()}
+  await loadDisputes();draw()}
 function draw(){
   const ev=[...D.invoices.map(i=>({...i,t:'i'})),...D.payments.map(p=>({...p,t:'p'}))].sort((a,b)=>a.date.localeCompare(b.date));
   let run=+D.supplier.opening||0;const rows=ev.map(e=>{run+=(e.t==='p'||e.kind==='return'?-1:1)*e.amount;return [e,run]});const bal=run;
@@ -72,9 +76,22 @@ function draw(){
    <b>${t('stMatchQ')}</b><p class="mute" style="font-size:13px;margin:4px 0 12px">${t('stReplyGoes')}</p>
    <button class="btn ok" onclick="ack('ok')">${t('stYes',da(bal))}</button><button class="btn no" onclick="showDispute()">${t('stNo')}</button></div>
   <div class="card"><b>${t('stAll')}</b>
-   ${rows.reverse().map(([e,r])=>{const cr=e.t==='p'||e.kind==='return';return `<div class="row"><div class="dot" style="background:${e.t==='p'?'#FFF4DC':e.kind==='return'?'#EEF2FF':'#E4F5EF'}">${e.t==='p'?(e.method==='cheque'?'🏦':'💸'):e.kind==='return'?'↩️':'📦'}</div><div style="flex:1;min-width:0"><b style="font-size:14px">${e.t==='p'?t('payTitle',meth(e.method)+(e.cheque_no?t('numPrefix')+esc(e.cheque_no):'')):e.kind==='return'?t('pRet',esc(e.ref||'')):t('pInv',esc(e.ref||''))}</b><div class="mute" style="font-size:12px">${dfmt(e.date)}${e.receiver?t('takenBy',esc(e.receiver)):''}${e.signed?t('stSigned'):''}${e.cheque_status==='pending'?` · <span class="pill p-amb">${t('stCashOn',dfmt(e.cheque_due))}</span>`:''}</div></div><div style="text-align:end"><b class="num ${cr?'grn':''}">${nf(e.amount,cr?'−':'+')}</b><div class="mute num" style="font-size:11.5px">${nf(r)}</div></div></div>`}).join('')}${+D.supplier.opening?`<div class="row"><div class="dot" style="background:#EEF1F0">📒</div><div style="flex:1">${t('openingBal')}</div><b class="num">${nf(D.supplier.opening)}</b></div>`:''}</div>
+   ${rows.reverse().map(([e,r])=>{const cr=e.t==='p'||e.kind==='return';return `<div class="row"><div class="dot" style="background:${e.t==='p'?'#FFF4DC':e.kind==='return'?'#EEF2FF':'#E4F5EF'}">${e.t==='p'?(e.method==='cheque'?'🏦':'💸'):e.kind==='return'?'↩️':'📦'}</div><div style="flex:1;min-width:0"><b style="font-size:14px">${e.t==='p'?t('payTitle',meth(e.method)+(e.cheque_no?t('numPrefix')+esc(e.cheque_no):'')):e.kind==='return'?t('pRet',esc(e.ref||'')):t('pInv',esc(e.ref||''))}</b><div class="mute" style="font-size:12px">${dfmt(e.date)}${e.receiver?t('takenBy',esc(e.receiver)):''}${e.signed?t('stSigned'):''}${e.cheque_status==='pending'?` · <span class="pill p-amb">${t('stCashOn',dfmt(e.cheque_due))}</span>`:''}</div>${lineDs(e)}</div><div style="text-align:end"><b class="num ${cr?'grn':''}">${nf(e.amount,cr?'−':'+')}</b><div class="mute num" style="font-size:11.5px">${nf(r)}</div></div></div>`}).join('')}${+D.supplier.opening?`<div class="row"><div class="dot" style="background:#EEF1F0">📒</div><div style="flex:1">${t('openingBal')}</div><b class="num">${nf(D.supplier.opening)}</b></div>`:''}</div>
   <button class="btn gh noprint" onclick="print()">${t('stPdf')}</button>
   <div class="foot noprint mute">${t('stFoot')}<br><a href="./">${t('stTry')}</a></div>`}
+// ---------- الاعتراض على سطر ----------
+const refOf=e=>e.t==='p'?'payments':'invoices';
+function lineDs(e){if(!e.id)return '';const ds=DS.filter(d=>d.ref_id===e.id&&d.ref_table===refOf(e));const last=ds[0],key=refOf(e)+':'+e.id;
+  let h='';
+  if(last)h+=`<div style="font-size:12px;margin-top:3px">${last.status==='open'?`<span class="pill p-amb">${t('stDispOpen',t('dsReasons')[last.reason])}</span>`:last.status==='resolved'?`<span class="pill p-grn">${t('stDispAnswer',esc(last.resolution_note||''))}</span>`:`<span class="pill" style="background:#FFE4E5;color:#C22B30">${t('stDispRejected',esc(last.resolution_note||''))}</span>`}</div>`;
+  if(dsOpen===key)h+=`<div class="dsbox noprint"><b>${t('stDispTitle')}</b><label class="mute" style="display:block;margin-top:6px">${t('stDispReason')}</label><select id="dr">${Object.entries(t('dsReasons')).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select>
+    <textarea id="dn" maxlength="500" placeholder="${t('stDispNote')}"></textarea><button class="btn no" onclick="sendDs('${refOf(e)}','${e.id}')">${t('stDispSend')}</button><button class="btn gh" onclick="dsOpen=null;draw()">${t('back')}</button></div>`;
+  else if(!last||last.status!=='open')h+=`<button class="dsp noprint" onclick="dsOpen='${key}';draw()">⚠️ ${t('stDisputeLine')}</button>`;
+  return h}
+async function sendDs(tb,id){const reason=document.getElementById('dr').value,note=document.getElementById('dn').value.trim();if(reason==='other'&&!note)return alert(t('stDispNoteReq'));
+  let r;try{if(D.demo){const db=demoDb();r=db&&D.token?KhDay.demo.stmtDispute(db,D.token,tb,id,reason,note):'bad link';if(r==='ok')localStorage.setItem('kh_demo',JSON.stringify(db))}
+    else r=await rpc('statement_dispute',{p_token:token,p_ref_table:tb,p_ref_id:id,p_reason:reason,p_note:note||null})}catch(e){r='fail'}
+  if(r==='ok'){dsOpen=null;await loadDisputes();draw();alert(t('stDispSent'))}else alert(r==='already'?t('stDispAlready'):r==='note required'?t('stDispNoteReq'):t('stDispFail'))}
 function showDispute(){document.getElementById('ackbox').innerHTML=`<b>${t('stDiffQ')}</b><p class="mute" style="font-size:13px">${t('stDiffEx')}</p><textarea id="nt" maxlength="500" placeholder="${t('stDetails')}"></textarea><button class="btn no" onclick="ack('dispute')">${t('stSendDispute')}</button><button class="btn gh" onclick="draw()">${t('back')}</button>`}
 async function ack(st){const note=(document.getElementById('nt')||{}).value||null;const box=document.getElementById('ackbox');
   if(D.demo){box.innerHTML=`<div style="text-align:center"><div style="font-size:40px">✅</div><b>${t('stDemoReply')}</b><p class="mute">${t('stDemoNoSend')}</p></div>`;return}

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>تأكيد استلام مبلغ · خلاص</title>
+<meta name="theme-color" content="#0B3D33">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="i18n.js"></script>
+<style>
+:root{--ink:#0E1A24;--mute:#66737F;--line:#E4E9E7;--pri:#0B7A5E;--deep:#0B3D33;--gold:#F2B33D;--red:#E5484D}
+*{box-sizing:border-box}body{margin:0;background:#F3F5F4;color:var(--ink);font-family:"IBM Plex Sans Arabic",system-ui,sans-serif;font-size:15px}
+h1,.num{font-family:"Readex Pro","IBM Plex Sans Arabic",sans-serif}.num{font-variant-numeric:tabular-nums}
+.w{max-width:560px;margin:0 auto;padding:16px 16px 40px}
+.hd{position:relative;border-radius:24px;padding:22px 20px;margin-bottom:12px;color:#fff;background:radial-gradient(120% 140% at 100% 0%,#14946f,#0B5A47 45%,#0B3D33)}
+.hd small{opacity:.85}.hd h1{margin:30px 0 4px;font-size:20px}.hd .big{font-size:32px;font-weight:700;margin:6px 0 2px}.hd .lang-top{position:absolute;top:14px;inset-inline-end:14px}
+.card{background:#fff;border-radius:18px;padding:14px 16px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 6px 20px rgba(0,0,0,.05);margin-bottom:12px}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px dashed var(--line)}.kv:last-child{border:0}.kv span{color:var(--mute)}
+.btn{display:flex;width:100%;align-items:center;justify-content:center;border:0;border-radius:14px;padding:15px;font:600 16px inherit;font-family:inherit;cursor:pointer;margin-bottom:10px}
+.ok{background:var(--pri);color:#fff}.no{background:#FFE4E5;color:#C22B30}.gh{background:#fff;border:1px solid var(--line)}
+textarea{width:100%;border:1.5px solid var(--line);border-radius:13px;padding:12px;font:inherit;min-height:80px;margin-bottom:10px}
+.pill{display:inline-block;padding:3px 10px;border-radius:99px;font-size:12.5px;font-weight:600}.p-grn{background:#DDF5EC;color:#0B7A5E}.p-red{background:#FFE4E5;color:#C22B30}
+.lsw{display:inline-flex;gap:2px;background:rgba(255,255,255,.16);border-radius:99px;padding:3px}.lsw button{border:0;background:none;color:inherit;padding:6px 12px;border-radius:99px;font:600 13px "Readex Pro",sans-serif;cursor:pointer}.lsw button.on{background:#fff;color:var(--deep)}
+.mute{color:var(--mute)}.foot{text-align:center;margin-top:22px;font-size:13px;color:var(--mute)}
+</style>
+</head>
+<body>
+<div class="w" id="app"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
+<script src="day.js"></script>
+<script>
+// صفحة عامة لمسؤول الشركة الموردة: هل وصل المبلغ الذي سلّمه المحل لمحصّلكم؟ (بدون دخول، بالرابط السري فقط)
+const SB_URL='https://zgbwgysosyxsswctjmoh.supabase.co';
+const SB_KEY='sb_publishable_L8x38aUn7oNplUihaT5M4w_y1OlnOkY';
+const t=I18N.t;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=n=>'⁦'+Math.round(+n||0).toLocaleString('fr-FR').replace(/[  ]/g,' ')+'⁩';
+const da=n=>nf(n)+' '+t('cur');
+const dt=ts=>{const d=new Date(ts);const p=n=>String(n).padStart(2,'0');return '⁦'+p(d.getDate())+'/'+p(d.getMonth()+1)+'/'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes())+'⁩'};
+const DEMO=new URLSearchParams(location.search).has('demo');
+const token=location.hash.slice(1);
+let R=null,stage='ask',sb=null;
+const api={
+  async get(){if(DEMO){const D=JSON.parse(localStorage.getItem('kh_demo')||'null');return D?KhDay.demo.confirmGet(D,token):null}const {data,error}=await sb.rpc('confirm_get',{p_token:token});if(error)throw error;return data},
+  async set(st,note){if(DEMO){const D=JSON.parse(localStorage.getItem('kh_demo')||'null');const ok=D&&KhDay.demo.confirmSet(D,token,st,note);if(ok)localStorage.setItem('kh_demo',JSON.stringify(D));return ok}
+    const {data,error}=await sb.rpc('confirm_set',{p_token:token,p_status:st,p_note:note||null});if(error)throw error;return data}
+};
+function switchLang(l){I18N.setLang(l);render()}
+function render(){document.title=t('cfTitle')+' · '+t('brand');const app=document.getElementById('app');
+  if(!R){app.innerHTML=`<div class="hd"><div class="lang-top">${I18N.langSwitch()}</div><small>${t('cfTitle')}</small><h1>🔒 ${t('cfBad')}</h1></div><div class="foot">${t('rcFoot')}</div>`;return}
+  const M=t('methods'),pays=R.payments.filter(p=>!p.void);
+  app.innerHTML=`<div class="hd"><div class="lang-top">${I18N.langSwitch()}</div><small>${t('cfTitle')}</small>
+    <h1>${t('cfIntro',esc(R.shop)+(R.city?' · '+esc(R.city):''))}</h1><div class="big num">${da(R.total_paid)}</div><small>${esc(R.supplier)}</small></div>
+  <div class="card">${pays.map(p=>`<div class="kv"><span>${M[p.method]||p.method}${p.cheque_no?' ⁦'+esc(p.cheque_no)+'⁩':''}${p.bank?' · '+esc(p.bank):''}</span><b class="num">${da(p.amount)}</b></div>`).join('')}
+    ${+R.total_returned?`<div class="kv"><span>↩️ ${t('rcTotalRet')}</span><b class="num">${da(R.total_returned)}</b></div>`:''}
+    <div class="kv"><span>${t('rcCollector')}</span><b>${esc(R.receiver||'—')} · ${R.signed?t('cfSigned'):t('cfNotSigned')}</b></div>
+    <div class="kv"><span>${t('rcDate')}</span><b>${dt(R.at)}</b></div>${R.receipt_no?`<div class="kv"><span>${t('rcNo')}</span><b class="num">⁦${esc(R.receipt_no)}⁩</b></div>`:''}
+    ${R.balance_after!=null?`<div class="kv"><span>${t('rcBalAfter')}</span><b class="num">${da(R.balance_after)}</b></div>`:''}</div>
+  ${R.voided?`<div class="card" style="background:#FFF7EA;font-size:13.5px">${t('cfVoided')}</div>`:''}
+  <div class="card" id="box">${stage==='done'?`<div style="text-align:center"><div style="font-size:40px">📨</div><b>${t('cfThanks')}</b></div>`:stage==='no'?`
+    <b>${t('cfNoteQ')}</b><div style="height:8px"></div><textarea id="nt" maxlength="500"></textarea><button class="btn no" onclick="send('missing')">${t('cfSend')}</button><button class="btn gh" onclick="stage='ask';render()">${t('back')}</button>`:`
+    ${R.reply?`<p class="mute" style="margin:0 0 10px">${t('cfLast',`<span class="pill ${R.reply.status==='missing'?'p-red':'p-grn'}">${t('cfStatus')[R.reply.status]}</span>`,dt(R.reply.at))}</p>`:''}
+    <b>${t('cfQ')}</b><div style="height:12px"></div><button class="btn ok" onclick="send('received')">${t('cfYes')}</button><button class="btn no" onclick="stage='no';render()">${t('cfNo')}</button>`}</div>
+  <div class="foot">${t('rcFoot')}</div>`}
+async function send(st){const note=(document.getElementById('nt')||{}).value||null;
+  try{const ok=await api.set(st,note);if(!ok)return alert(t('cfFail'));stage='done';R=await api.get()||R;render()}catch(e){alert(t('cfFail'))}}
+(async()=>{try{if(!DEMO)sb=window.supabase.createClient(SB_URL,SB_KEY);R=token?await api.get():null}catch(e){R=null}render()})();
+</script>
+</body>
+</html>

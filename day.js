@@ -148,7 +148,7 @@ function meters(a,b,c,d){const r=x=>x*Math.PI/180;return 2*6371000*Math.asin(Mat
 // رسائل الأخطاء (رموز قاعدة البيانات ← مفتاح الترجمة)
 const ERR=[['queue full','dqErrFull'],['already','dqErrAlready'],['day closed','dqErrClosed'],['not today','dqErrNotToday'],['too early','dqErrEarly'],['bad token','dqErrToken'],
   ['gps required','dqErrGps'],['too far','dqErrFar'],['manual mode','dqErrManual'],['use appointment','dqErrUseAppt'],['slot taken','dqErrTaken'],['slot invalid','dqErrSlot'],
-  ['appts full','dqErrApptsFull'],['cheque number required','enterChq'],['empty collection','ccErrEmpty'],['bad amount','ccErrAmount'],['bad ticket','dqErrFinal'],['link inactive','cpBlocked'],['shop inactive','readOnly'],['carry choice required','dqErrCarry'],['ticket final','dqErrFinal'],['no settings','cpNoSettings'],['device','devBlockedT']];
+  ['appts full','dqErrApptsFull'],['cheque number required','enterChq'],['empty collection','ccErrEmpty'],['bad amount','ccErrAmount'],['bad ticket','dqErrFinal'],['collector not approved','trErrNotApproved'],['bad phone','trErrPhone'],['link inactive','cpBlocked'],['shop inactive','readOnly'],['carry choice required','dqErrCarry'],['ticket final','dqErrFinal'],['no settings','cpNoSettings'],['device','devBlockedT']];
 function errKey(msg){const m=String(msg||'');const f=ERR.find(([c])=>m.includes(c));return f?f[1]:null}
 
 // ======================= المرحلة 4: التحصيل مع الإرجاع (نسخة تجريبية من collection_create) =======================
@@ -162,10 +162,11 @@ demo.collect=function(D,a,by){memberWrite(D);init(D);D.collections=D.collections
   const ret=a.ret?+a.ret.amount:0;if(a.ret&&!(ret>0))fail('bad amount');if(paid<=0&&ret<=0)fail('empty collection');
   const bal0=balance(D,s.id),T=todayIso(),yr=+T.slice(0,4),now=new Date().toISOString(),id=uid();
   D.receiptSeq=D.receiptSeq||{};const n=D.receiptSeq[yr]=(D.receiptSeq[yr]||0)+1;const no='C-'+yr+'-'+String(n).padStart(6,'0');
-  D.collections.push({id,shop_id:D.shop.id,supplier_id:s.id,collector_id:col,day_id:tk?tk.day_id:null,ticket_id:a.ticket||null,appointment_id:a.appt||null,receipt_no:no,receiver_name:a.receiver||null,signature:a.signature||null,
+  if(col&&!D.links.some(l=>l.supplier_id===s.id&&l.collector_id===col&&l.status==='active'))fail('collector not approved');
+  D.collections.push({id,confirm_token:uid().replace(/-/g,'').slice(0,24),shop_id:D.shop.id,supplier_id:s.id,collector_id:col,day_id:tk?tk.day_id:null,ticket_id:a.ticket||null,appointment_id:a.appt||null,receipt_no:no,receiver_name:a.receiver||null,signature:a.signature||null,
     total_paid:paid,total_returned:ret,balance_before:bal0,balance_after:bal0-paid-ret,note:a.note||null,created_by:by,created_at:now});
   let first=null;
-  for(const p of pays){const m=p.method||'cash',r={id:uid(),shop_id:D.shop.id,supplier_id:s.id,invoice_id:null,amount:+p.amount,date:T,method:m,receiver_name:a.receiver||null,signature:a.signature||null,photo:null,note:a.note||null,void:false,collection_id:id,created_by:by,created_at:now};
+  for(const p of pays){const m=p.method||'cash',r={id:uid(),confirm_token:uid().replace(/-/g,'').slice(0,24),shop_id:D.shop.id,supplier_id:s.id,invoice_id:null,amount:+p.amount,date:T,method:m,receiver_name:a.receiver||null,signature:a.signature||null,photo:null,note:a.note||null,void:false,collection_id:id,created_by:by,created_at:now};
     if(m==='cheque')Object.assign(r,{cheque_no:String(p.cheque_no).trim(),bank:p.bank||null,cheque_due:p.cheque_due||T,cheque_status:'pending'});D.payments.push(r);first=first||r}
   if(ret>0)D.invoices.push({id:uid(),shop_id:D.shop.id,supplier_id:s.id,kind:'return',ref:a.ret.ref||null,amount:ret,date:T,due_date:null,note:a.ret.note||null,photo:a.ret.photo||null,items:a.ret.items||null,ai:false,void:false,collection_id:id,created_by:by,created_at:now});
   if(tk)Object.assign(tk,{status:'served',served_at:now,paid_amount:paid,payment_id:first&&first.id});
@@ -184,6 +185,34 @@ demo.receipts=function(D,uidCol){const c=(D.collectors||[]).find(x=>x.user_id===
 demo.verify=function(D,id){const r=receiptOf(D,id);if(!r)return null;return {receipt_no:r.receipt_no,at:r.at,shop:r.shop.name,city:r.shop.city,supplier:r.supplier,receiver:r.receiver,total_paid:r.total_paid,total_returned:r.total_returned,voided:r.payments.some(p=>p.void)||!!(r.ret&&r.ret.void)}};
 demo.doorInfo=function(D,code,uidCol){if(!D.shop||D.shop.door_code!==code)return null;const c=D.collectors.find(x=>x.user_id===uidCol);const ls=D.links.filter(l=>c&&l.collector_id===c.id&&l.status==='active');if(!ls.length)return null;
   const st=D.settings||{};return {shop_id:D.shop.id,shop:D.shop.name,gps:!!st.gps_check&&st.gps_lat!=null,links:ls.map(l=>l.id)}};
+
+// ======================= ثقة المورد (نسخة تجريبية من 6_trust.sql) =======================
+const tok24=()=>uid().replace(/-/g,'').slice(0,24);
+// demo rows made before this phase have no link token yet
+demo.ensureTokens=function(D){(D.collections||[]).forEach(c=>{if(!c.confirm_token)c.confirm_token=tok24()});(D.payments||[]).forEach(p=>{if(!p.confirm_token)p.confirm_token=tok24()});D.confirmations=D.confirmations||[];D.disputes=D.disputes||[]};
+demo.suggestManager=function(D,linkId,uidCol,phone){const l=demo.myLink(D,linkId,uidCol);const ph=String(phone||'').replace(/[^0-9+ ]/g,'').slice(0,30);if(ph.replace(/\D/g,'').length<9)fail('bad phone');
+  Object.assign(D.suppliers.find(s=>s.id===l.supplier_id),{manager_phone_suggested:ph,manager_suggested_by:l.collector_id,manager_suggested_at:new Date().toISOString()})};
+demo.confirmGet=function(D,token){demo.ensureTokens(D);const c=(D.collections||[]).find(x=>x.confirm_token===token);const last=f=>D.confirmations.filter(f).sort((a,b)=>b.created_at.localeCompare(a.created_at))[0];
+  if(c){const s=D.suppliers.find(x=>x.id===c.supplier_id)||{},ps=D.payments.filter(p=>p.collection_id===c.id),r=last(x=>x.collection_id===c.id);
+    return {kind:'collection',shop:D.shop.name,city:D.shop.city,supplier:s.name,receipt_no:c.receipt_no,at:c.created_at,receiver:c.receiver_name,signed:!!c.signature,total_paid:+c.total_paid,total_returned:+c.total_returned,balance_after:+c.balance_after,
+      payments:ps.map(p=>({amount:+p.amount,method:p.method,cheque_no:p.cheque_no||null,bank:p.bank||null,void:!!p.void})),voided:ps.some(p=>p.void),reply:r?{status:r.status,note:r.note,at:r.created_at}:null}}
+  const p=D.payments.find(x=>x.confirm_token===token);if(!p)return null;const s=D.suppliers.find(x=>x.id===p.supplier_id)||{},r=last(x=>x.payment_id===p.id&&!x.collection_id);
+  return {kind:'payment',shop:D.shop.name,city:D.shop.city,supplier:s.name,receipt_no:null,at:p.created_at,receiver:p.receiver_name,signed:!!p.signature,total_paid:+p.amount,total_returned:0,balance_after:null,
+    payments:[{amount:+p.amount,method:p.method,cheque_no:p.cheque_no||null,bank:p.bank||null,void:!!p.void}],voided:!!p.void,reply:r?{status:r.status,note:r.note,at:r.created_at}:null}};
+demo.confirmSet=function(D,token,status,note){demo.ensureTokens(D);if(!['received','missing'].includes(status))return false;const hr=Date.now()-36e5;
+  const c=(D.collections||[]).find(x=>x.confirm_token===token);
+  if(c){if(D.confirmations.filter(x=>x.collection_id===c.id&&new Date(x.created_at)>hr).length>=5)return false;const p=D.payments.find(x=>x.collection_id===c.id);
+    D.confirmations.push({id:uid(),shop_id:c.shop_id,supplier_id:c.supplier_id,collection_id:c.id,payment_id:p?p.id:null,status,note:note?String(note).slice(0,500):null,seen:false,created_at:new Date().toISOString()});return true}
+  const p=D.payments.find(x=>x.confirm_token===token);if(!p)return false;if(D.confirmations.filter(x=>x.payment_id===p.id&&new Date(x.created_at)>hr).length>=5)return false;
+  D.confirmations.push({id:uid(),shop_id:p.shop_id||D.shop.id,supplier_id:p.supplier_id,collection_id:null,payment_id:p.id,status,note:note?String(note).slice(0,500):null,seen:false,created_at:new Date().toISOString()});return true};
+demo.stmtDispute=function(D,shareToken,refTable,refId,reason,note){demo.ensureTokens(D);const s=D.suppliers.find(x=>x.share_token===shareToken);if(!s)return 'bad link';
+  if(!['invoices','payments'].includes(refTable)||!['amount','not_received','duplicate','other'].includes(reason))return 'bad input';
+  const row=(refTable==='invoices'?D.invoices:D.payments).find(x=>x.id===refId&&x.supplier_id===s.id&&!x.void);if(!row)return 'bad line';
+  if(reason==='other'&&!String(note||'').trim())return 'note required';
+  if(D.disputes.some(d=>d.ref_table===refTable&&d.ref_id===refId&&d.status==='open'))return 'already';
+  if(D.disputes.filter(d=>d.supplier_id===s.id&&d.status==='open').length>=30)return 'too many';
+  D.disputes.push({id:uid(),shop_id:D.shop.id,supplier_id:s.id,ref_table:refTable,ref_id:refId,reason,note:note?String(note).slice(0,500):null,status:'open',created_at:new Date().toISOString(),resolved_at:null,resolution_note:null});return 'ok'};
+demo.stmtDisputes=function(D,shareToken){demo.ensureTokens(D);const s=D.suppliers.find(x=>x.share_token===shareToken);if(!s)return [];return D.disputes.filter(d=>d.supplier_id===s.id).sort((a,b)=>b.created_at.localeCompare(a.created_at))};
 
 // ======================= الطباعة (حراري 80 / 58 مم أو A4) =======================
 const escH=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
