@@ -124,6 +124,8 @@ const SB_URL='https://zgbwgysosyxsswctjmoh.supabase.co';
 const SB_KEY='sb_publishable_L8x38aUn7oNplUihaT5M4w_y1OlnOkY';
 // رقم واتساب الإدارة لزر «تواصل معنا» في صفحة البداية — اكتبه هنا بأرقام فقط مع رمز الدولة، مثال: '213550123456'
 const ADMIN_WHATSAPP='213550929579';
+// المفتاح العام للإشعارات (VAPID public key) — المفتاح الخاص يوضع في Supabase Secrets فقط، أبداً هنا
+const VAPID_PUBLIC='BCk3FY86EDuXoQmmWQG-NXYXgBIsoBlmp_Z_fNJmDxK_E-cP8d53L_zcBdEUdGc0754hZ0ETOb9k05dvykCLg94';
 // معرّف هذا الجهاز — يُرسل مع كل طلب (حد الأجهزة: جهازان لكل حساب)
 const DEVICE_ID=(()=>{let d=null;try{d=localStorage.getItem('kh_device')}catch(e){}if(!d){d=crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);try{localStorage.setItem('kh_device',d)}catch(e){}}return d})();
 const deviceLabel=()=>{const u=navigator.userAgent;const os=/Android/i.test(u)?'Android':/iPhone|iPad/i.test(u)?'iPhone':/Windows/i.test(u)?'Windows':/Mac/i.test(u)?'Mac':'Linux';const br=/Edg\//.test(u)?'Edge':/SamsungBrowser/.test(u)?'Samsung':/Chrome\//.test(u)?'Chrome':/Firefox\//.test(u)?'Firefox':/Safari\//.test(u)?'Safari':'';return os+(br?' · '+br:'')};
@@ -435,7 +437,9 @@ async function regDevice(){if(MODE!=='live'||!me_id||!sb)return;try{const {data,
 function switchLang(l){
   if(l===I18N.lang)return;const from=I18N.lang;I18N.setLang(l);document.title=t('appTitle');
   if(MODE==='demo'&&S.suppliers.length)translateDemo(S.lang||from,l);
+  if(MODE==='live')KhPush.resync(sb,VAPID_PUBLIC);   // notifications follow the new language
   render()}
+async function pushAct(a){try{if(a==='enable'){await KhPush.enable(sb,VAPID_PUBLIC);toast(t('pushOk'))}else{await KhPush.test(sb);toast(t('pushTestSent'))}}catch(e){toast(/denied/.test(e.message)?t('pushDenied'):t('pushFail',String(e.message||e).slice(0,80)))}render()}
 
 // ======================= التوجيه والعرض =======================
 let route=location.hash.slice(1)||'home';
@@ -602,6 +606,7 @@ function vMore(){
   <div class="card" style="display:flex;gap:12px;align-items:center"><div class="av" style="background:var(--deep)">${esc((S.me.name||t('ownerDef'))[0])}</div><div style="flex:1;min-width:0"><b>${esc(S.me.name||'')}</b><div class="mute" style="font-size:12.5px">${isOwner()?t('roleOwnerFull'):t('roleCashierLim')}</div></div></div>
   ${isOwner()&&S.shop?(()=>{const st=shopState(),sh=S.shop,n=daysLeft();return `<div class="card" style="display:flex;gap:12px;align-items:center;padding:12px 16px"><div class="av" style="background:#EEF3F1;font-size:19px">🧾</div><div style="flex:1;min-width:0"><b>${t('subTitle')} · ${(t('planL')[sh.plan]||esc(sh.plan||''))}</b><div class="${st==='expired'?'red':n!=null&&n<=7?'':'mute'}" style="font-size:12.5px">${st==='expired'?t('subExpired',dfmt(sh.subscription_until)):t('subActiveUntil',dfmt(sh.subscription_until))}</div></div>${st==='expired'||(n!=null&&n<=7)?`<a class="chip" style="text-decoration:none;color:inherit" target="_blank" rel="noopener" href="${escA(waAdmin(t('waRenew',{shop:sh.name})))}">${t('renew')}</a>`:''}</div>`})():''}
   <div class="card" style="display:flex;gap:12px;align-items:center;padding:12px 16px"><div class="av" style="background:#EEF3F1;font-size:19px">🌐</div><b style="flex:1">${t('language')}</b>${I18N.langSwitch('lt')}</div>
+  ${KhPush.card(MODE,VAPID_PUBLIC,'pushAct')}
   <div class="card list">${L.map(([i,l,f])=>`<div class="it" onclick="${f}"><div class="av" style="background:#EEF3F1;font-size:19px">${i}</div><div class="mid"><b>${l}</b></div><span class="mute">${fwd()}</span></div>`).join('')}</div>
   <p class="mute" style="text-align:center;font-size:12px">${t('footer')}</p></div>`}
 function vTeam(){
@@ -1497,6 +1502,7 @@ async function boot(){
     if(!sb)sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true},global:{headers:{'x-device-id':DEVICE_ID}}});
     const {data}=await sb.auth.getSession();me_id=data.session&&data.session.user.id;me_email=data.session&&data.session.user.email;if(me_id){try{await regDevice();await B.load();if(await toCollector())return;subscribe()}catch(e){if(!(await B.loadCache()))toast(t('loadFail',e.message))}}
     refreshQueueCount().then(()=>{if(queueN)syncQueue()});
+    if(me_id)KhPush.resync(sb,VAPID_PUBLIC);
     try{if('Notification'in window&&Notification.permission==='default'&&S.me&&S.me.role==='owner')setTimeout(()=>Notification.requestPermission(),4000)}catch(e){}}
   else if(MODE==='demo')await B.load();
   render()}

@@ -66,6 +66,8 @@ button,input,select{font:inherit;color:inherit}
 // نفس إعدادات index.html (الرابط والمفتاح العام فقط)
 const SB_URL='https://zgbwgysosyxsswctjmoh.supabase.co';
 const SB_KEY='sb_publishable_L8x38aUn7oNplUihaT5M4w_y1OlnOkY';
+// المفتاح العام للإشعارات (VAPID public key) — المفتاح الخاص في Supabase Secrets فقط
+const VAPID_PUBLIC='BCk3FY86EDuXoQmmWQG-NXYXgBIsoBlmp_Z_fNJmDxK_E-cP8d53L_zcBdEUdGc0754hZ0ETOb9k05dvykCLg94';
 'use strict';
 const t=I18N.t,$=s=>document.querySelector(s);
 const escA=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -140,7 +142,8 @@ const C={
 };
 
 // ======================= العرض =======================
-function switchLang(l){I18N.setLang(l);document.title=t('cpTitle');render()}
+function switchLang(l){I18N.setLang(l);document.title=t('cpTitle');if(MODE==='live')KhPush.resync(sb,VAPID_PUBLIC);render()}
+async function pushAct(a){try{if(a==='enable'){await KhPush.enable(sb,VAPID_PUBLIC);toast(t('pushOk'))}else{await KhPush.test(sb);toast(t('pushTestSent'))}}catch(e){toast(/denied/.test(e.message)?t('pushDenied'):t('pushFail',String(e.message||e).slice(0,80)))}render()}
 async function reload(){try{H=await C.home()}catch(e){toast(t('err',e.message))}HR=null;render();if((qrToken||doorCode)&&H&&H.me)handleQr()}
 function render(){
   document.title=t('cpTitle');
@@ -290,6 +293,7 @@ function vMe(){
   <div class="kv"><span>${t('phone')}</span><b>${ltr(esc(H.me.phone||'—'))}</b></div><div style="height:10px"></div>
   <button class="btn" onclick="saveMe()">${t('cpSaveProfile')}</button></div>
   <div class="card" style="display:flex;align-items:center;gap:12px"><b style="flex:1">🌐 ${t('language')}</b>${I18N.langSwitch('lt')}</div>
+  ${KhPush.card(MODE,VAPID_PUBLIC,'pushAct')}
   ${MODE==='live'?`<button class="btn ghost" onclick="logout()">🚪 ${t('logout')}</button>`:`<a class="btn ghost" href="index.html">${t('backToStart')}</a>`}`}
 async function saveMe(){const n=$('#pn').value.trim(),c=$('#pc').value.trim();if(!n)return;try{await C.saveProfile(n,c);await reload();toast(t('saved'))}catch(e){toast(t('err',e.message))}}
 
@@ -329,7 +333,9 @@ addEventListener('storage',e=>{if(MODE==='demo'&&e.key==='kh_demo')reload()});
 (async()=>{
   if(MODE==='live'){sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true},global:{headers:{'x-device-id':DEVICE_ID}}});
     const {data}=await sb.auth.getSession();session=data.session;if(session)await regDevice()}
-  if(MODE==='demo'||session)await reload();else render()})();
+  if(MODE==='demo'||session)await reload();else render();
+  if(session)KhPush.resync(sb,VAPID_PUBLIC)})();
+if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
 </html>

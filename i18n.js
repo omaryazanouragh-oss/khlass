@@ -542,6 +542,14 @@ Problème : `],
  offOnline:['متصل','En ligne'], offOffline:['بدون إنترنت','Hors ligne'], offPending:[n=>n+' عمليات في الانتظار',n=>n+' opération(s) en attente'],
  offSynced:['✓ أُرسلت {0} عملية مسجّلة بدون إنترنت','✓ {0} opération(s) hors ligne envoyée(s)'], offQueueT:['عمليات في الانتظار','Opérations en attente'], offDrop:['احذف','Supprimer'],
  offCollect:['بدون إنترنت: سُجّلت الدفعة (والمرتجع) وستُرسل وحدها عند عودة الاتصال. وصل التحصيل المجمّع لا يُنشأ بدون إنترنت.','Hors ligne : paiement (et retour) enregistrés, envoyés au retour de la connexion. Le reçu d’encaissement groupé n’est pas créé hors ligne.'],
+ // ---------- Web Push ----------
+ pushT:['الإشعارات على هذا الهاتف','Notifications sur ce téléphone'], pushEnable:['تفعيل الإشعارات','Activer les notifications'], pushTest:['جرّب','Tester'],
+ pushOn:['✓ مفعّلة','✓ Activées'], pushOffP:['اضغط «تفعيل» ليصلك إشعار حتى والتطبيق مغلق','Touchez « Activer » pour être prévenu même appli fermée'],
+ pushOk:['✓ الإشعارات مفعّلة على هذا الهاتف','✓ Notifications activées sur ce téléphone'], pushTestSent:['✓ أُرسل إشعار تجريبي — يصل خلال ثوانٍ','✓ Notification de test envoyée — elle arrive dans quelques secondes'],
+ pushDenied:['الإشعارات ممنوعة في إعدادات المتصفح لهذا الموقع. فعّلها من إعدادات الهاتف ثم أعد المحاولة.','Notifications bloquées pour ce site. Autorisez-les dans les réglages du téléphone puis réessayez.'],
+ pushIos:['على آيفون: أضف التطبيق إلى الشاشة الرئيسية أولاً (مشاركة ← إضافة إلى الشاشة الرئيسية)، ثم افتحه من هناك.','Sur iPhone : ajoutez d’abord l’appli à l’écran d’accueil (Partager → Sur l’écran d’accueil), puis ouvrez-la de là.'],
+ pushNo:['هذا المتصفح لا يدعم الإشعارات','Ce navigateur ne gère pas les notifications'], pushDemo:['متاحة في الحساب الحقيقي','Disponible avec un vrai compte'],
+ pushNoKey:['الإشعارات لم تُجهّز بعد على الخادم','Notifications pas encore configurées sur le serveur'], pushFail:['تعذّر التفعيل: {0}','Activation impossible : {0}'],
  vfBad:['✕ وصل غير موجود','✕ Reçu introuvable'], vfBadP:['تأكد من الرابط، أو اطلب من المحل نسخة جديدة من الوصل.','Vérifiez le lien ou demandez une nouvelle copie au magasin.']
 };
 

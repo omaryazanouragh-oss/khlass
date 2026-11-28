@@ -267,4 +267,34 @@ const KhPrint={
 
 window.KhDay={board,boardOf,balance,slots,demo,errKey,localDate,todayIso,addDays,dow,hhmm,ACTIVE,receiptOf,normRef};
 window.KhPrint=KhPrint;
+
+// ======================= الإشعارات الفورية (Web Push) — بعد ضغطة من المستعمل فقط =======================
+const KhPush={
+  supported(){return 'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window},
+  iosNeedsInstall(){return /iPhone|iPad|iPod/.test(navigator.userAgent)&&!(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)&&!navigator.standalone},
+  // off | on | denied | ios | no
+  state(){if(KhPush.iosNeedsInstall())return 'ios';if(!KhPush.supported())return 'no';if(Notification.permission==='denied')return 'denied';
+    let mark=null;try{mark=localStorage.getItem('kh_push')}catch(e){}return Notification.permission==='granted'&&mark?'on':'off'},
+  u8(b64){const p='='.repeat((4-b64.length%4)%4);const s=atob((b64+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(s,c=>c.charCodeAt(0))},
+  async save(sb,sub){const j=sub.toJSON();const {error}=await sb.from('push_subscriptions').upsert({endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth,lang:I18N.lang==='fr'?'fr':'ar',ua:navigator.userAgent.slice(0,180),last_seen:new Date().toISOString()},{onConflict:'endpoint'});
+    if(error)throw error;try{localStorage.setItem('kh_push','1')}catch(e){}},
+  async reg(){let r=await navigator.serviceWorker.getRegistration();if(!r)r=await navigator.serviceWorker.register('sw.js');return navigator.serviceWorker.ready},
+  // a subscription made with an older key (keys were replaced) is dropped and made again with the current key
+  sameKey(sub,key){try{const k=sub.options&&sub.options.applicationServerKey;if(!k)return true;const a=new Uint8Array(k),b=KhPush.u8(key);return a.length===b.length&&a.every((v,i)=>v===b[i])}catch(e){return true}},
+  async fresh(reg,key){let sub=await reg.pushManager.getSubscription();if(sub&&!KhPush.sameKey(sub,key)){await sub.unsubscribe().catch(()=>{});sub=null}
+    return sub||reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:KhPush.u8(key)})},
+  async enable(sb,key){if(!key)throw new Error('no key');const perm=await Notification.requestPermission();if(perm!=='granted')throw new Error('denied');
+    const reg=await KhPush.reg();await KhPush.save(sb,await KhPush.fresh(reg,key))},
+  // on every start and language change: keep the subscription and its language up to date (never asks permission)
+  async resync(sb,key){try{if(!sb||!KhPush.supported()||Notification.permission!=='granted')return;const reg=await navigator.serviceWorker.getRegistration();if(!reg)return;let sub=await reg.pushManager.getSubscription();if(!sub)return;
+    if(key&&!KhPush.sameKey(sub,key))sub=await KhPush.fresh(reg,key);await KhPush.save(sb,sub)}catch(e){}},
+  async test(sb){const {error}=await sb.rpc('push_test');if(error)throw error},
+  // the card shown in «المزيد» (shop) and «حسابي» (collector)
+  card(mode,key,fn){const st=mode!=='live'?'demo':!key?'nokey':KhPush.state();const t=I18N.t;
+    const body={on:`<span class="grn" style="font-size:13px;font-weight:600">${t('pushOn')}</span>`,off:`<span class="mute" style="font-size:12.5px">${t('pushOffP')}</span>`,denied:`<span class="red" style="font-size:12.5px">${t('pushDenied')}</span>`,
+      ios:`<span class="mute" style="font-size:12.5px">${t('pushIos')}</span>`,no:`<span class="mute" style="font-size:12.5px">${t('pushNo')}</span>`,demo:`<span class="mute" style="font-size:12.5px">${t('pushDemo')}</span>`,nokey:`<span class="mute" style="font-size:12.5px">${t('pushNoKey')}</span>`}[st];
+    return `<div class="card" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><div style="flex:1;min-width:180px"><b>🔔 ${t('pushT')}</b><div>${body}</div></div>
+      ${st==='off'?`<button class="chip on" onclick="${fn}('enable')">${t('pushEnable')}</button>`:st==='on'?`<button class="chip" onclick="${fn}('test')">${t('pushTest')}</button>`:''}</div>`}
+};
+window.KhPush=KhPush;
 })();
